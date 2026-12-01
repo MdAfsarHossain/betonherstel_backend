@@ -71,6 +71,20 @@ const columns = `
   CASE WHEN sa.id IS NULL THEN NULL ELSE json_build_object('id', sa.id, 'number', sa.number, 'title', sa.title, 'agreed_price_excl_vat', sa.agreed_price_excl_vat::float8) END AS subcontract_assignment
 `;
 
+// The list only needs the main fields; the full record (notes, document, who approved, ...) is the detail
+const listColumns = `
+  si.id, si.invoice_number, to_char(si.invoice_date, 'YYYY-MM-DD') AS invoice_date,
+  to_char(si.due_date, 'YYYY-MM-DD') AS due_date,
+  si.amount_excl_vat::float8 AS amount_excl_vat, si.vat_amount::float8 AS vat_amount, si.amount_incl_vat::float8 AS amount_incl_vat,
+  si.status, (si.file_data IS NOT NULL) AS has_file,
+  ${overdueSql} AS is_overdue,
+  si.created_at AS "createdAt",
+  json_build_object('id', s.id, 'name', s.name) AS supplier,
+  CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'number', p.number, 'title', p.title) END AS project,
+  CASE WHEN po.id IS NULL THEN NULL ELSE json_build_object('id', po.id, 'number', po.number) END AS purchase_order,
+  CASE WHEN sa.id IS NULL THEN NULL ELSE json_build_object('id', sa.id, 'number', sa.number, 'title', sa.title) END AS subcontract_assignment
+`;
+
 const joins = `
   JOIN relations s ON s.id = si.supplier_id
   LEFT JOIN projects p ON p.id = si.project_id
@@ -188,7 +202,7 @@ const getAllSupplierInvoices = async (params: Record<string, any>) => {
   const [result, totals] = await Promise.all([
     query(
       `
-        SELECT ${columns}
+        SELECT ${listColumns}
         ${from}
         ORDER BY ${orderColumn} ${orderDirection} NULLS LAST, si.id ASC
         LIMIT $${n} OFFSET $${n + 1}

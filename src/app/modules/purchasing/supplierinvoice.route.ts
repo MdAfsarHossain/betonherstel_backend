@@ -14,21 +14,46 @@ route.get("/overview", staff, SupplierInvoiceController.getOverview);
 route.get("/export", staff, SupplierInvoiceController.exportCsv);
 route.get("/export/files", staff, SupplierInvoiceController.exportFiles);
 
-route.post("/", staff, validateRequest(SupplierInvoiceValidation.createSupplierInvoice), SupplierInvoiceController.createSupplierInvoice);
+route.post(
+  "/",
+  staff,
+  validateRequest(SupplierInvoiceValidation.createSupplierInvoice),
+  SupplierInvoiceController.createSupplierInvoice,
+);
 route.get("/", staff, SupplierInvoiceController.getAllSupplierInvoices);
 
 route.get("/:id", staff, SupplierInvoiceController.getSupplierInvoiceById);
-route.patch("/:id", staff, validateRequest(SupplierInvoiceValidation.updateSupplierInvoice), SupplierInvoiceController.updateSupplierInvoice);
+route.patch(
+  "/:id",
+  staff,
+  validateRequest(SupplierInvoiceValidation.updateSupplierInvoice),
+  SupplierInvoiceController.updateSupplierInvoice,
+);
 
 // The supplier's own document (PDF or photo)
-route.post("/:id/file", staff, fileUploader.files, SupplierInvoiceController.uploadFile);
+route.post(
+  "/:id/file",
+  staff,
+  fileUploader.files,
+  SupplierInvoiceController.uploadFile,
+);
 route.get("/:id/file", staff, SupplierInvoiceController.getFile);
 
 // Ontvangen -> Goedgekeurd -> Betaald
 route.post("/:id/approve", staff, SupplierInvoiceController.approve);
 route.post("/:id/unapprove", staff, SupplierInvoiceController.unapprove);
-route.post("/:id/pay", staff, validateRequest(SupplierInvoiceValidation.paySupplierInvoice), SupplierInvoiceController.pay);
-route.post("/:id/void", staff, validateRequest(SupplierInvoiceValidation.voidSupplierInvoice), SupplierInvoiceController.voidInvoice);
+route.post(
+  "/:id/pay",
+  staff,
+  validateRequest(SupplierInvoiceValidation.paySupplierInvoice),
+  SupplierInvoiceController.pay,
+);
+route.post(
+  "/:id/void",
+  staff,
+  validateRequest(SupplierInvoiceValidation.voidSupplierInvoice),
+  SupplierInvoiceController.voidInvoice,
+);
 
 route.get("/:id/history", staff, SupplierInvoiceController.getHistory);
 
