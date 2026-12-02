@@ -17,8 +17,9 @@ export default {
   // 64 hex characters (32 bytes). Encrypts secrets stored in the database (2FA, Mollie, SnelStart).
   // Generate one with: openssl rand -hex 32
   encryption_key: process.env.ENCRYPTION_KEY,
-  // Two-factor authentication is mandatory for admins (FR-AUTH-04). Set to "false" for local dev only.
-  admin_2fa_required: process.env.ADMIN_2FA_REQUIRED !== "false",
+  // Two-factor authentication is optional for everyone, admins included. Set ADMIN_2FA_REQUIRED=true
+  // to make it mandatory for admins again (FR-AUTH-04).
+  admin_2fa_required: process.env.ADMIN_2FA_REQUIRED === "true",
   password_reset_expires_minutes: Number(process.env.PASSWORD_RESET_EXPIRES_MINUTES) || 60,
   bcrypt_salt_rounds: process.env.BCRYPT_SALT_ROUNDS || "12",
   otp_expiry_time: process.env.OTP_ACCESS_EXPIRES_IN || "5",
