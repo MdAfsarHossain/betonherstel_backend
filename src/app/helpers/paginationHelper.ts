@@ -36,7 +36,9 @@ const calculatePagination = (options: IOptions): IOptionsResult => {
       ? rawSortBy
       : "created_at";
   const sortOrder: string =
-    String(first(options.sortOrder) ?? "").toLowerCase() === "asc" ? "asc" : "desc";
+    String(first(options.sortOrder) ?? "").toLowerCase() === "asc"
+      ? "asc"
+      : "desc";
 
   return {
     page,
