@@ -3,6 +3,9 @@ import path from "path";
 
 dotenv.config({ path: path.join(process.cwd(), ".env") });
 
+const supabaseRaw = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+const supabaseUrl = supabaseRaw && !/^https?:\/\//i.test(supabaseRaw) ? `https://${supabaseRaw}.supabase.co` : supabaseRaw;
+
 export default {
   env: process.env.NODE_ENV,
   port: process.env.PORT,
@@ -36,6 +39,13 @@ export default {
     bucketName: process.env.S3_BUCKET_NAME,
     endpoint: process.env.S3_ENDPOINT,
   },  
+  // Supabase REST API, only for GET /db-healthcheck. SUPABASE_URL is the project URL
+  // (https://abcd.supabase.co) or just the project ref (abcd)
+  supabase: {
+    url: supabaseUrl,
+    api_key: process.env.SUPABASE_API_KEY,
+    auth_token: process.env.SUPABASE_AUTH_TOKEN,
+  },
   emailSender: {
     host: process.env.EMAIL_HOST || "smtp.gmail.com",
     port: Number(process.env.EMAIL_PORT) || 587,
