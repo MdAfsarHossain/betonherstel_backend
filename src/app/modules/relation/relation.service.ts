@@ -155,7 +155,11 @@ const addressFields = {
 
 // "" -> null so cleared form fields are stored as NULL, not empty strings
 const emptyToNull = (value: any) =>
-  typeof value === "string" ? (value.trim() === "" ? null : value.trim()) : value;
+  typeof value === "string"
+    ? value.trim() === ""
+      ? null
+      : value.trim()
+    : value;
 
 const normalizeFields = (payload: Record<string, any>) => {
   const data: Record<string, any> = {};
@@ -250,7 +254,10 @@ const findDuplicates = async (input: IDuplicateCheck, exceptId?: string) => {
     // Very short numbers match too much to be meaningful
     if (value.length >= 6) phones.add(value);
   };
-  const addAddress = (postcode?: string | null, houseNumber?: string | null) => {
+  const addAddress = (
+    postcode?: string | null,
+    houseNumber?: string | null,
+  ) => {
     const pc = emptyToNull(postcode);
     const nr = emptyToNull(houseNumber);
     if (pc && nr) {
@@ -342,40 +349,56 @@ const getRelationOrThrow = async (id: string) => {
 const getRelationById = async (id: string) => {
   const relation = await getRelationOrThrow(id);
 
-  const [contacts, addresses, portal, accounts] = await Promise.all([
-    query(
-      `SELECT ${contactColumns} FROM relation_contacts
+  const [contacts, addresses, portal, accounts, relationNotes] =
+    await Promise.all([
+      query(
+        `SELECT ${contactColumns} FROM relation_contacts
        WHERE relation_id = $1::uuid
        ORDER BY is_primary DESC, name ASC`,
-      [id],
-    ),
-    query(
-      `SELECT ${addressColumns} FROM relation_addresses
+        [id],
+      ),
+      query(
+        `SELECT ${addressColumns} FROM relation_addresses
        WHERE relation_id = $1::uuid
        ORDER BY created_at ASC`,
-      [id],
-    ),
-    query(
-      `SELECT ${portalSummarySelect} FROM relations r ${portalSummaryJoin} WHERE r.id = $1::uuid`,
-      [id],
-    ),
-    // The portal accounts themselves: who was invited, who has set a password, who logged in
-    query(
-      `SELECT u.id, u.name, u.email, u.role::text AS role,
+        [id],
+      ),
+      query(
+        `SELECT ${portalSummarySelect} FROM relations r ${portalSummaryJoin} WHERE r.id = $1::uuid`,
+        [id],
+      ),
+      // The portal accounts themselves: who was invited, who has set a password, who logged in
+      query(
+        `SELECT u.id, u.name, u.email, u.role::text AS role,
               CASE WHEN NOT u.is_active THEN 'DEACTIVATED' WHEN u.password IS NULL THEN 'INVITED' ELSE 'ACTIVE' END AS state,
               u.portal_invited_at AS invited_at, u.last_login_at
        FROM users u
        WHERE u.relation_id = $1::uuid AND u.role::text IN ('CUSTOMER', 'SUBCONTRACTOR')
        ORDER BY u.created_at ASC`,
-      [id],
-    ),
-  ]);
+        [id],
+      ),
+      // The notes added with POST /relations/:id/notes (timeline events of type NOTE), newest first
+      query(
+        `SELECT t.id, t.description AS note, t.actor_id, u.name AS actor_name, t.created_at AS "createdAt",
+              COUNT(*) OVER ()::int AS total
+       FROM relation_timeline t
+       LEFT JOIN users u ON u.id = t.actor_id
+       WHERE t.relation_id = $1::uuid AND t.event_type = 'NOTE'
+       ORDER BY t.created_at DESC, t.id DESC
+       LIMIT 200`,
+        [id],
+      ),
+    ]);
+
+  const { notes, ...rest } = relation;
 
   return {
-    ...relation,
+    ...rest,
     contacts: contacts.rows,
     addresses: addresses.rows,
     portal: { ...portal.rows[0].portal, accounts: accounts.rows },
+    notes: relationNotes.rows.map(({ total, ...note }: any) => note),
+    notes_total: relationNotes.rows[0]?.total ?? 0,
   };
 };
 
@@ -444,11 +467,18 @@ const createRelationInTransaction = async (
   return id;
 };
 
-const createRelation = async (payload: ICreateRelation, actorId: string | null) => {
+const createRelation = async (
+  payload: ICreateRelation,
+  actorId: string | null,
+) => {
   const { allow_duplicate, ...rest } = payload;
 
   if (!allow_duplicate) {
-    const data = normalizeFields({ ...rest, contacts: undefined, addresses: undefined });
+    const data = normalizeFields({
+      ...rest,
+      contacts: undefined,
+      addresses: undefined,
+    });
     const duplicates = await findDuplicates({
       email: data.email,
       invoice_email: data.invoice_email,
@@ -468,7 +498,10 @@ const createRelation = async (payload: ICreateRelation, actorId: string | null) 
     createRelationInTransaction(client, rest, actorId),
   );
 
-  return { created: true as const, relation: await getRelationById(relationId) };
+  return {
+    created: true as const,
+    relation: await getRelationById(relationId),
+  };
 };
 
 // Most recent active relation that has this exact email (relation, invoice
@@ -552,7 +585,8 @@ const buildListFilter = (params: Record<string, any>) => {
   }
 
   // Active relations only, unless the caller asks for archived ones or "all"
-  const isActive = params.is_active === undefined ? "true" : asString(params.is_active);
+  const isActive =
+    params.is_active === undefined ? "true" : asString(params.is_active);
   if (isActive !== "all") {
     conditions.push(`r.is_active = $${paramCount++}`);
     values.push(isActive === "true");
@@ -649,10 +683,14 @@ const updateRelation = async (
       await logRelationEvent(
         id,
         {
-          event_type: data.is_active ? "RELATION_REACTIVATED" : "RELATION_DEACTIVATED",
+          event_type: data.is_active
+            ? "RELATION_REACTIVATED"
+            : "RELATION_DEACTIVATED",
           entity_type: "relation",
           entity_id: id,
-          title: data.is_active ? "Relation reactivated" : "Relation deactivated",
+          title: data.is_active
+            ? "Relation reactivated"
+            : "Relation deactivated",
           actor_id: actorId,
         },
         client,
@@ -851,7 +889,10 @@ const updateAddress = async (
   // street, house_number, postcode and city are NOT NULL in the table
   for (const required of ["street", "house_number", "postcode", "city"]) {
     if (data[required] === null) {
-      throw new ApiError(httpStatus.BAD_REQUEST, `${required} cannot be empty!`);
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        `${required} cannot be empty!`,
+      );
     }
   }
 
@@ -911,6 +952,47 @@ const addNote = async (relationId: string, note: string, actorId: string) => {
   );
 
   return result.rows[0];
+};
+
+// A note can be changed by its author; the Beheerder can also change and delete anyone's
+const loadNoteForChange = async (relationId: string, noteId: string, actor: { id: string; role: string }) => {
+  assertUuid(relationId, "relation id");
+  assertUuid(noteId, "note id");
+
+  const found = await query(
+    `SELECT id, actor_id FROM relation_timeline WHERE id = $1::uuid AND relation_id = $2::uuid AND event_type = 'NOTE'`,
+    [noteId, relationId],
+  );
+  if (found.rows.length === 0) {
+    throw new ApiError(httpStatus.NOT_FOUND, "Note not found!");
+  }
+  const isAdmin = actor.role === "ADMIN" || actor.role === "SUPERADMIN";
+  if (!isAdmin && found.rows[0].actor_id !== actor.id) {
+    throw new ApiError(httpStatus.FORBIDDEN, "You can only change your own notes!");
+  }
+};
+
+const updateNote = async (relationId: string, noteId: string, note: string, actor: { id: string; role: string }) => {
+  await loadNoteForChange(relationId, noteId, actor);
+
+  const result = await query(
+    `
+        UPDATE relation_timeline
+        SET description = $2,
+            metadata = metadata || jsonb_build_object('edited_at', CURRENT_TIMESTAMP)
+        WHERE id = $1::uuid
+        RETURNING id, relation_id, event_type, entity_type, entity_id, title,
+            description, metadata, actor_id, created_at as "createdAt"
+    `,
+    [noteId, note],
+  );
+
+  return result.rows[0];
+};
+
+const deleteNote = async (relationId: string, noteId: string, actor: { id: string; role: string }) => {
+  await loadNoteForChange(relationId, noteId, actor);
+  await query(`DELETE FROM relation_timeline WHERE id = $1::uuid`, [noteId]);
 };
 
 const getTimeline = async (relationId: string, params: Record<string, any>) => {
@@ -978,6 +1060,8 @@ export const RelationService = {
   updateAddress,
   deleteAddress,
   addNote,
+  updateNote,
+  deleteNote,
   getTimeline,
   logRelationEvent,
 };

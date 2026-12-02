@@ -92,6 +92,15 @@ route.post(
   RelationController.addNote,
 );
 
+route.patch(
+  "/:id/notes/:noteId",
+  staff,
+  validateRequest(RelationValidation.createNote),
+  RelationController.updateNote,
+);
+
+route.delete("/:id/notes/:noteId", staff, RelationController.deleteNote);
+
 route.get("/:id/timeline", staff, RelationController.getTimeline);
 
 export const RelationRoute = route;

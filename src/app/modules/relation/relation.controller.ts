@@ -199,6 +199,37 @@ const addNote = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const updateNote = catchAsync(async (req: Request, res: Response) => {
+  const result = await RelationService.updateNote(
+    req.params.id as string,
+    req.params.noteId as string,
+    req.body.note,
+    { id: req.user.id, role: req.user.role },
+  );
+
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Note updated successfully",
+    data: result,
+  });
+});
+
+const deleteNote = catchAsync(async (req: Request, res: Response) => {
+  await RelationService.deleteNote(
+    req.params.id as string,
+    req.params.noteId as string,
+    { id: req.user.id, role: req.user.role },
+  );
+
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Note deleted successfully",
+    data: null,
+  });
+});
+
 const getTimeline = catchAsync(async (req: Request, res: Response) => {
   const result = await RelationService.getTimeline(
     req.params.id as string,
@@ -228,5 +259,7 @@ export const RelationController = {
   updateAddress,
   deleteAddress,
   addNote,
+  updateNote,
+  deleteNote,
   getTimeline,
 };
