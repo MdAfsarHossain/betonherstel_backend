@@ -131,7 +131,8 @@ const atMostOnePrimary = (contacts?: { is_primary?: boolean }[]) =>
 const createRelation = z.object({
   body: z.object({
     type: z.enum(relationTypes, {
-      error: "Type should be one of PRIVATE, BUSINESS, VVE, SUPPLIER or SUBCONTRACTOR!",
+      error:
+        "Type should be one of PRIVATE, BUSINESS, VVE, SUPPLIER or SUBCONTRACTOR!",
     }),
     ...relationFields,
     preferred_language: languageSchema.optional(),
@@ -152,7 +153,8 @@ const updateRelation = z.object({
   body: z.object({
     type: z
       .enum(relationTypes, {
-        error: "Type should be one of PRIVATE, BUSINESS, VVE, SUPPLIER or SUBCONTRACTOR!",
+        error:
+          "Type should be one of PRIVATE, BUSINESS, VVE, SUPPLIER or SUBCONTRACTOR!",
       })
       .optional(),
     ...relationFields,
