@@ -173,6 +173,7 @@ const attachmentColumns = `
 `;
 
 const revisionsOf = async (id: string, client?: any) => {
+  assertUuid(id, "quote id");
   const result = await run(client)(
     `
       SELECT id, revision, status, is_current,
