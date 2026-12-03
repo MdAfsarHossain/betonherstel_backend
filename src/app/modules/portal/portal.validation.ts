@@ -52,7 +52,6 @@ const updateUser = z.object({
     }),
 });
 
-
 // ---- Customer: acting in the portal
 
 const acceptQuote = z.object({
@@ -101,12 +100,19 @@ const createInquiry = z.object({
 const updateInquiry = z.object({
   body: z
     .object({
-      description: z.string().trim().min(5, "Describe what you need!").max(5000).optional(),
+      description: z
+        .string()
+        .trim()
+        .min(5, "Describe what you need!")
+        .max(5000)
+        .optional(),
       service_type: z.string().max(50).nullish(),
       address: addressSchema.nullish(),
       contact_phone: phone.nullish(),
     })
-    .refine((b) => Object.keys(b).length > 0, { message: "No fields to update" }),
+    .refine((b) => Object.keys(b).length > 0, {
+      message: "No fields to update",
+    }),
 });
 
 export const PortalValidation = {
