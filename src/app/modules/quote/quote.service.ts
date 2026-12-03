@@ -202,23 +202,27 @@ const getQuoteById = async (id: string, client?: any) => {
     throw new ApiError(httpStatus.NOT_FOUND, "Quotation not found!");
   }
 
-  const [sections, lines, attachments, revisions, comments] = await Promise.all([
-    q(
-      `SELECT id, title, sort_order FROM quote_sections WHERE quote_id = $1::uuid ORDER BY sort_order ASC`,
-      [id],
-    ),
-    q(
-      `SELECT ${lineColumns} FROM quote_lines WHERE quote_id = $1::uuid ORDER BY sort_order ASC`,
-      [id],
-    ),
-    q(
-      `SELECT ${attachmentColumns} FROM quote_attachments WHERE quote_id = $1::uuid ORDER BY created_at ASC`,
-      [id],
-    ),
-    revisionsOf(id, client),
-    // Office comments of the whole file (inquiry, every revision, project). Not inside a transaction.
-    client ? Promise.resolve(null) : MessageService.getCommentsOfRecord("quote", id),
-  ]);
+  const [sections, lines, attachments, revisions, comments] = await Promise.all(
+    [
+      q(
+        `SELECT id, title, sort_order FROM quote_sections WHERE quote_id = $1::uuid ORDER BY sort_order ASC`,
+        [id],
+      ),
+      q(
+        `SELECT ${lineColumns} FROM quote_lines WHERE quote_id = $1::uuid ORDER BY sort_order ASC`,
+        [id],
+      ),
+      q(
+        `SELECT ${attachmentColumns} FROM quote_attachments WHERE quote_id = $1::uuid ORDER BY created_at ASC`,
+        [id],
+      ),
+      revisionsOf(id, client),
+      // Office comments of the whole file (inquiry, every revision, project). Not inside a transaction.
+      client
+        ? Promise.resolve(null)
+        : MessageService.getCommentsOfRecord("quote", id),
+    ],
+  );
 
   const round2 = (n: number) => Math.round(n * 100) / 100;
   const detailedLines = lines.rows.map((l: any) => {
@@ -250,7 +254,9 @@ const getQuoteById = async (id: string, client?: any) => {
     attachments: attachments.rows,
     calculation: totalsToAmounts(calc),
     revisions,
-    ...(comments ? { comments: comments.data, comments_total: comments.total } : {}),
+    ...(comments
+      ? { comments: comments.data, comments_total: comments.total }
+      : {}),
   };
 };
 
@@ -348,7 +354,8 @@ const prepareSections = async (
   const catalogueItemIds = [
     ...new Set(
       sections.flatMap(
-        (s) => s.lines.map((l) => l.catalogue_item_id).filter(Boolean) as string[],
+        (s) =>
+          s.lines.map((l) => l.catalogue_item_id).filter(Boolean) as string[],
       ),
     ),
   ];
@@ -368,7 +375,9 @@ const prepareSections = async (
     lines: section.lines.map((line, li) => {
       const where = `Section ${si + 1}, line ${li + 1}`;
 
-      const catalogueItem = line.catalogue_item_id ? catalogueItems.get(line.catalogue_item_id) : null;
+      const catalogueItem = line.catalogue_item_id
+        ? catalogueItems.get(line.catalogue_item_id)
+        : null;
       if (line.catalogue_item_id && !catalogueItem) {
         throw new ApiError(
           httpStatus.BAD_REQUEST,
@@ -383,7 +392,9 @@ const prepareSections = async (
       }
 
       const description =
-        clean(line.description) ?? catalogueItem?.description ?? catalogueItem?.name;
+        clean(line.description) ??
+        catalogueItem?.description ??
+        catalogueItem?.name;
       const unit = line.unit ?? catalogueItem?.unit;
       const unitPrice = line.unit_price ?? catalogueItem?.unit_price;
       if (!description || !unit || unitPrice === undefined) {
@@ -1192,7 +1203,9 @@ const sendQuote = async (id: string, input: ISendQuote, actorId: string) => {
         email: prepared.email,
         language: toLanguage(prepared.quote.language),
         actorId,
-        optOut: (input.invite_to_portal as unknown) === false || (input.invite_to_portal as unknown) === "false",
+        optOut:
+          (input.invite_to_portal as unknown) === false ||
+          (input.invite_to_portal as unknown) === "false",
       })
     : ({ invited: false, reason: "NO_EMAIL" } as const);
 
@@ -1278,7 +1291,12 @@ const acceptQuote = async (
     );
   });
 
-  await notifyAboutQuote(id, "ACCEPTED", actorId, `${input.accepted_by_name.trim()} (${input.via})`);
+  await notifyAboutQuote(
+    id,
+    "ACCEPTED",
+    actorId,
+    `${input.accepted_by_name.trim()} (${input.via})`,
+  );
   return getQuoteById(id);
 };
 
