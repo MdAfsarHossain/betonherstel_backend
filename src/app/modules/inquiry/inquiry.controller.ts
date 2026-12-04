@@ -125,6 +125,7 @@ const updateInquiry = catchAsync(async (req: Request, res: Response) => {
   const result = await InquiryService.updateInquiry(
     req.params.id as string,
     fields,
+    req.user.id,
   );
 
   sendResponse(res, {
