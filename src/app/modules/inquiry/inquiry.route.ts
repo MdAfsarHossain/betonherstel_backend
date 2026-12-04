@@ -64,7 +64,12 @@ route.patch(
 );
 
 // Photos and files
-route.post("/:id/photos", staff, fileUploader.files, InquiryController.addPhotos);
+route.post(
+  "/:id/photos",
+  staff,
+  fileUploader.files,
+  InquiryController.addPhotos,
+);
 route.delete("/:id/photos/:photoId", staff, InquiryController.deletePhoto);
 
 // Notes and history

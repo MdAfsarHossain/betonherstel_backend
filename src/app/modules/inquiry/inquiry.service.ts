@@ -609,12 +609,11 @@ const buildFilter = (
   const values: any[] = [];
   let paramCount = 1;
 
-  if (params.searchTerm) {
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
     // Escape LIKE wildcards so a search for "50%" is literal
     const term = String(
-      Array.isArray(params.searchTerm)
-        ? params.searchTerm[0]
-        : params.searchTerm,
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
     )
       .trim()
       .replace(/[\\%_]/g, "\\$&");

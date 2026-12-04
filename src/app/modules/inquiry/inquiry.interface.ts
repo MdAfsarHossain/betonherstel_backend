@@ -12,7 +12,14 @@ export const inquirySources = [
 export type TInquirySource = (typeof inquirySources)[number];
 
 // Sources office staff may pick when they enter an inquiry by hand (FR-REQ-01)
-export const manualSources = ["PHONE", "EMAIL", "OTHER"] as const;
+export const manualSources = [
+  "PHONE",
+  "EMAIL",
+  "OTHER",
+  "PORTAL",
+  "FORM",
+  "WEBHOOK",
+] as const;
 
 export const statusKinds = ["NEW", "OPEN", "WON", "LOST"] as const;
 
