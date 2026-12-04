@@ -129,16 +129,22 @@ const clean = (value: any) =>
     : (value ?? null);
 
 // One inquiry with its photos. Staff opening it for the first time clears its
-// "new" highlight on the dashboard (FR-DASH-02).
+// "new" highlight on the dashboard (FR-DASH-02) and moves a new inquiry to "In behandeling".
 const getInquiryById = async (id: string, markOpenedBy?: string) => {
   assertUuid(id, "inquiry id");
 
   if (markOpenedBy) {
-    await query(
-      `UPDATE inquiries SET first_opened_at = CURRENT_TIMESTAMP, first_opened_by = $2::uuid
-       WHERE id = $1::uuid AND first_opened_at IS NULL`,
-      [id, markOpenedBy],
-    );
+    await transaction(async (client) => {
+      const opened = await client.query(
+        `UPDATE inquiries SET first_opened_at = CURRENT_TIMESTAMP, first_opened_by = $2::uuid
+         WHERE id = $1::uuid AND first_opened_at IS NULL
+         RETURNING id`,
+        [id, markOpenedBy],
+      );
+      if (opened.rows.length > 0) {
+        await moveStatusToInProgress(client, id, markOpenedBy);
+      }
+    });
   }
 
   const result = await query(
@@ -536,6 +542,11 @@ const createInquiry = async (input: ICreateInquiry, actorId: string | null) => {
         client,
       );
 
+      // Created already assigned: it is being handled from the start
+      if (input.assigned_to) {
+        await moveStatusToInProgress(client, id, actorId);
+      }
+
       return id;
     });
   } catch (error: any) {
@@ -906,11 +917,15 @@ const getOptions = async () => {
 // Editing
 // ---------------------------------------------------------------------------
 
-const updateInquiry = async (id: string, payload: IUpdateInquiry) => {
+const updateInquiry = async (
+  id: string,
+  payload: IUpdateInquiry,
+  actorId: string | null = null,
+) => {
   assertUuid(id, "inquiry id");
 
   const existingResult = await query(
-    `SELECT id, contact_email, contact_phone FROM inquiries WHERE id = $1::uuid`,
+    `SELECT id, contact_email, contact_phone, assigned_to FROM inquiries WHERE id = $1::uuid`,
     [id],
   );
   if (existingResult.rows.length === 0) {
@@ -1002,6 +1017,14 @@ const updateInquiry = async (id: string, payload: IUpdateInquiry) => {
          WHERE entity_type = 'inquiry' AND entity_id = $2::uuid`,
         [data.relation_id, id],
       );
+    }
+
+    // Someone new picked it up: a new inquiry is now being handled
+    if (
+      data.assigned_to &&
+      String(data.assigned_to).toLowerCase() !== existing.assigned_to
+    ) {
+      await moveStatusToInProgress(client, id, actorId);
     }
   });
 
@@ -1146,6 +1169,19 @@ const moveStatusFromQuote = async (
     silent: true,
     onlyFromKinds:
       targetKey === "gewonnen" ? ["NEW", "OPEN", "LOST"] : ["NEW", "OPEN"],
+  });
+
+// Called when staff first open an inquiry, or when it is assigned to someone: a new
+// inquiry moves to "In behandeling". Anything past "Nieuw" is left alone.
+const moveStatusToInProgress = (
+  client: any,
+  inquiryId: string,
+  actorId: string | null,
+) =>
+  applyStatusChange(client, inquiryId, "in_behandeling", {
+    actorId,
+    silent: true,
+    onlyFromKinds: ["NEW"],
   });
 
 // Called by the planning module (FR-REQ-04): planning a site inspection moves a new
