@@ -61,12 +61,12 @@ route.post(
   PortalController.createInquiry,
 );
 route.get("/inquiries/:id", customer, PortalController.getInquiryById);
-// route.patch(
-//   "/inquiries/:id",
-//   customer,
-//   validateRequest(PortalValidation.updateInquiry),
-//   PortalController.updateInquiry,
-// );
+route.patch(
+  "/inquiries/:id",
+  customer,
+  validateRequest(PortalValidation.updateInquiry),
+  PortalController.updateInquiry,
+);
 route.post(
   "/inquiries/:id/photos",
   customer,

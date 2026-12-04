@@ -226,11 +226,11 @@ const createUserService = (kind: "CUSTOMER" | "SUBCONTRACTOR") => {
             : `u.is_active AND u.password IS NOT NULL`,
       );
     }
-    if (params.searchTerm) {
+
+    const searchValue = params.searchTerm ?? params.search;
+    if (searchValue) {
       const term = String(
-        Array.isArray(params.searchTerm)
-          ? params.searchTerm[0]
-          : params.searchTerm,
+        Array.isArray(searchValue) ? searchValue[0] : searchValue,
       )
         .trim()
         .replace(/[\\%_]/g, "\\$&");
