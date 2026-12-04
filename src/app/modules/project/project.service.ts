@@ -542,11 +542,10 @@ const getAllProjects = async (params: Record<string, any>, actorId: string) => {
   const values: any[] = [];
   let paramCount = 1;
 
-  if (params.searchTerm) {
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
     const term = String(
-      Array.isArray(params.searchTerm)
-        ? params.searchTerm[0]
-        : params.searchTerm,
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
     )
       .trim()
       .replace(/[\\%_]/g, "\\$&");
