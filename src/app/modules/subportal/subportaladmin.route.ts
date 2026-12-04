@@ -10,11 +10,24 @@ const route = Router();
 // (FR-SUBP-01).
 const staff = auth("SUPERADMIN", "ADMIN", "OFFICE");
 
-route.post("/users", staff, validateRequest(PortalValidation.inviteUser), SubPortalAdminController.inviteUser);
+route.post(
+  "/users",
+  staff,
+  validateRequest(PortalValidation.inviteUser),
+  SubPortalAdminController.inviteUser,
+);
 route.get("/users", staff, SubPortalAdminController.getUsers);
 route.get("/users/:id", staff, SubPortalAdminController.getUserById);
-route.patch("/users/:id", staff, validateRequest(PortalValidation.updateUser), SubPortalAdminController.updateUser);
-route.post("/users/:id/resend-invitation", staff, SubPortalAdminController.resendInvitation);
-
+route.patch(
+  "/users/:id",
+  staff,
+  validateRequest(PortalValidation.updateUser),
+  SubPortalAdminController.updateUser,
+);
+route.post(
+  "/users/:id/resend-invitation",
+  staff,
+  SubPortalAdminController.resendInvitation,
+);
 
 export const SubPortalAdminRoute = route;

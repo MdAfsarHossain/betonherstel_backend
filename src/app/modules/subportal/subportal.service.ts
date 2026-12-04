@@ -128,7 +128,7 @@ const getAssignments = async (userId: string, params: Record<string, any>) => {
     if (statuses.some((s) => !["SENT", "CONFIRMED", "DECLINED", "COMPLETED", "INVOICED", "CANCELLED"].includes(s))) {
       throw new ApiError(httpStatus.BAD_REQUEST, "Status should be SENT, CONFIRMED, DECLINED, COMPLETED, INVOICED or CANCELLED!");
     }
-    conditions.push(`sa.status = ANY($${n++}::text[])`);
+    conditions.push(`sa.status = ANY($${n++}::"SubcontractAssignmentStatus"[])`);
     values.push(statuses);
   }
   const where = conditions.join(" AND ");
