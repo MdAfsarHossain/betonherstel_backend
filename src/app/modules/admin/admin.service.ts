@@ -45,11 +45,11 @@ const allUsers = async (pagination: any) => {
   const values: any[] = [];
   let paramCount = 1;
 
-  if (pagination.searchTerm) {
+  if (pagination.search) {
     conditions.push(
       `(name ILIKE $${paramCount} OR email ILIKE $${paramCount} OR phone_number ILIKE $${paramCount})`,
     );
-    values.push(`%${String(pagination.searchTerm).trim()}%`);
+    values.push(`%${String(pagination.search).trim()}%`);
     paramCount++;
   }
 
@@ -181,13 +181,10 @@ const listUsersByRole = async (
     assertUuid(String(params.relation_id), "relation id");
     conditions.push(`u.relation_id = ${push(params.relation_id)}::uuid`);
   }
-  if (params.searchTerm) {
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
     const p = push(
-      `%${String(
-        Array.isArray(params.searchTerm)
-          ? params.searchTerm[0]
-          : params.searchTerm,
-      )
+      `%${String(Array.isArray(searchValue) ? searchValue[0] : searchValue)
         .trim()
         .replace(/[%_\\]/g, "\\$&")}%`,
     );
