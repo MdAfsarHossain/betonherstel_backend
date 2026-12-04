@@ -538,9 +538,10 @@ const buildListFilter = (params: Record<string, any>) => {
 
   const asString = (v: any) => String(Array.isArray(v) ? v[0] : v).trim();
 
-  if (params.searchTerm) {
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
     // Escape LIKE wildcards so a search for "50%" is literal
-    const term = asString(params.searchTerm).replace(/[\\%_]/g, "\\$&");
+    const term = asString(searchValue).replace(/[\\%_]/g, "\\$&");
     conditions.push(
       `(
         r.name ILIKE $${paramCount}
@@ -955,7 +956,11 @@ const addNote = async (relationId: string, note: string, actorId: string) => {
 };
 
 // A note can be changed by its author; the Beheerder can also change and delete anyone's
-const loadNoteForChange = async (relationId: string, noteId: string, actor: { id: string; role: string }) => {
+const loadNoteForChange = async (
+  relationId: string,
+  noteId: string,
+  actor: { id: string; role: string },
+) => {
   assertUuid(relationId, "relation id");
   assertUuid(noteId, "note id");
 
@@ -968,11 +973,19 @@ const loadNoteForChange = async (relationId: string, noteId: string, actor: { id
   }
   const isAdmin = actor.role === "ADMIN" || actor.role === "SUPERADMIN";
   if (!isAdmin && found.rows[0].actor_id !== actor.id) {
-    throw new ApiError(httpStatus.FORBIDDEN, "You can only change your own notes!");
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      "You can only change your own notes!",
+    );
   }
 };
 
-const updateNote = async (relationId: string, noteId: string, note: string, actor: { id: string; role: string }) => {
+const updateNote = async (
+  relationId: string,
+  noteId: string,
+  note: string,
+  actor: { id: string; role: string },
+) => {
   await loadNoteForChange(relationId, noteId, actor);
 
   const result = await query(
@@ -990,7 +1003,11 @@ const updateNote = async (relationId: string, noteId: string, note: string, acto
   return result.rows[0];
 };
 
-const deleteNote = async (relationId: string, noteId: string, actor: { id: string; role: string }) => {
+const deleteNote = async (
+  relationId: string,
+  noteId: string,
+  actor: { id: string; role: string },
+) => {
   await loadNoteForChange(relationId, noteId, actor);
   await query(`DELETE FROM relation_timeline WHERE id = $1::uuid`, [noteId]);
 };
