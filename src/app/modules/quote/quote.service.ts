@@ -861,11 +861,10 @@ const getAllQuotes = async (params: Record<string, any>) => {
   if (String(params.include_revisions) !== "true")
     conditions.push(`q.is_current`);
 
-  if (params.searchTerm) {
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
     const term = String(
-      Array.isArray(params.searchTerm)
-        ? params.searchTerm[0]
-        : params.searchTerm,
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
     )
       .trim()
       .replace(/[\\%_]/g, "\\$&");
