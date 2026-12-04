@@ -1324,11 +1324,10 @@ const getAllInvoices = async (params: Record<string, any>) => {
   const values: any[] = [];
   let n = 1;
 
-  if (params.searchTerm) {
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
     const term = String(
-      Array.isArray(params.searchTerm)
-        ? params.searchTerm[0]
-        : params.searchTerm,
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
     )
       .trim()
       .replace(/[\\%_]/g, "\\$&");
@@ -1372,7 +1371,9 @@ const getAllInvoices = async (params: Record<string, any>) => {
         "Payment status should be OPEN, PARTIALLY_PAID, PAID or CREDITED!",
       );
     }
-    conditions.push(`i.payment_status = ANY($${n++}::"InvoicePaymentStatus"[])`);
+    conditions.push(
+      `i.payment_status = ANY($${n++}::"InvoicePaymentStatus"[])`,
+    );
     values.push(statuses);
   }
   for (const [param, column, label] of [
