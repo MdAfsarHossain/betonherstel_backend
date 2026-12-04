@@ -7,7 +7,11 @@ import { query, transaction } from "../../utils/db";
 import { buildInsert, buildUpdate } from "../../utils/sqlBuilders";
 import { resolveServiceTypeId } from "../../utils/serviceTypes";
 import { SettingsService } from "../settings/settings.service";
-import { catalogueItemTypes, ICreateCatalogueItem, IUpdateCatalogueItem } from "./catalogue.interface";
+import {
+  catalogueItemTypes,
+  ICreateCatalogueItem,
+  IUpdateCatalogueItem,
+} from "./catalogue.interface";
 
 // Catalogue (FR-QUO-03): standard materials, labour rates and service
 // descriptions, reused as quotation lines. An admin manages it
@@ -35,7 +39,11 @@ const catalogueItemColumns = `
 const catalogueItemJoins = `LEFT JOIN service_types st ON st.id = a.service_type_id`;
 
 const clean = (value: any) =>
-  typeof value === "string" ? (value.trim() === "" ? null : value.trim()) : (value ?? null);
+  typeof value === "string"
+    ? value.trim() === ""
+      ? null
+      : value.trim()
+    : (value ?? null);
 
 const assertVatCode = async (code: string) => {
   const company = await SettingsService.getCompanySettings();
@@ -57,7 +65,13 @@ const getCatalogueItemById = async (id: string) => {
 };
 
 const getAllCatalogueItems = async (params: Record<string, any>) => {
-  const { page, limit, skip, sortBy: requestedSort, sortOrder } = paginationHelper.calculatePagination(params);
+  const {
+    page,
+    limit,
+    skip,
+    sortBy: requestedSort,
+    sortOrder,
+  } = paginationHelper.calculatePagination(params);
   // A catalogue reads best A-Z, so that is the default (the helper's own default is newest first)
   const sortBy = params.sortBy ? requestedSort : "name";
 
@@ -69,15 +83,19 @@ const getAllCatalogueItems = async (params: Record<string, any>) => {
     type: "a.type",
   };
   const orderColumn = sortable[sortBy] ?? "LOWER(a.name)";
-  const orderDirection = (params.sortBy ? sortOrder.toLowerCase() : "asc") === "desc" ? "DESC" : "ASC";
+  const orderDirection =
+    (params.sortBy ? sortOrder.toLowerCase() : "asc") === "desc"
+      ? "DESC"
+      : "ASC";
 
   const conditions: string[] = [];
   const values: any[] = [];
   let paramCount = 1;
   const asString = (v: any) => String(Array.isArray(v) ? v[0] : v).trim();
 
-  if (params.searchTerm) {
-    const term = asString(params.searchTerm).replace(/[\\%_]/g, "\\$&");
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    const term = asString(searchValue).replace(/[\\%_]/g, "\\$&");
     conditions.push(
       `(a.name ILIKE $${paramCount} OR a.code ILIKE $${paramCount} OR a.description ILIKE $${paramCount})`,
     );
@@ -88,7 +106,10 @@ const getAllCatalogueItems = async (params: Record<string, any>) => {
   if (params.type) {
     const type = asString(params.type).toUpperCase();
     if (!(catalogueItemTypes as readonly string[]).includes(type)) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "Invalid catalogue item type!");
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Invalid catalogue item type!",
+      );
     }
     conditions.push(`a.type = $${paramCount++}`);
     values.push(type);
@@ -100,13 +121,16 @@ const getAllCatalogueItems = async (params: Record<string, any>) => {
   }
 
   // Active catalogue items only, unless the caller asks for inactive ones or "all"
-  const isActive = params.is_active === undefined ? "true" : asString(params.is_active);
+  const isActive =
+    params.is_active === undefined ? "true" : asString(params.is_active);
   if (isActive !== "all") {
     conditions.push(`a.is_active = $${paramCount++}`);
     values.push(isActive === "true");
   }
 
-  const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const whereClause = conditions.length
+    ? `WHERE ${conditions.join(" AND ")}`
+    : "";
 
   const [result, count] = await Promise.all([
     query(
@@ -119,7 +143,10 @@ const getAllCatalogueItems = async (params: Record<string, any>) => {
       `,
       [...values, limit, skip],
     ),
-    query(`SELECT COUNT(*) AS total FROM catalogue_items a ${catalogueItemJoins} ${whereClause}`, values),
+    query(
+      `SELECT COUNT(*) AS total FROM catalogue_items a ${catalogueItemJoins} ${whereClause}`,
+      values,
+    ),
   ]);
 
   const total = parseInt(count.rows[0].total);
@@ -127,15 +154,24 @@ const getAllCatalogueItems = async (params: Record<string, any>) => {
 
   return {
     data: result.rows,
-    meta: { page, limit, total, totalPage, hasNextPage: page < totalPage, hasPrevPage: page > 1 },
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage,
+      hasNextPage: page < totalPage,
+      hasPrevPage: page > 1,
+    },
   };
 };
 
 const toRow = async (payload: IUpdateCatalogueItem) => {
   const data: Record<string, any> = {};
-  if (payload.code !== undefined) data.code = clean(payload.code)?.toUpperCase() ?? null;
+  if (payload.code !== undefined)
+    data.code = clean(payload.code)?.toUpperCase() ?? null;
   if (payload.name !== undefined) data.name = payload.name.trim();
-  if (payload.description !== undefined) data.description = clean(payload.description);
+  if (payload.description !== undefined)
+    data.description = clean(payload.description);
   if (payload.type !== undefined) data.type = payload.type;
   if (payload.unit !== undefined) data.unit = payload.unit;
   if (payload.unit_price !== undefined) data.unit_price = payload.unit_price;
@@ -170,11 +206,17 @@ const assertCodeFree = async (code: string, exceptId?: string) => {
     [code, exceptId ?? null],
   );
   if (existing.rows.length > 0) {
-    throw new ApiError(httpStatus.CONFLICT, "A catalogue item with this code already exists!");
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      "A catalogue item with this code already exists!",
+    );
   }
 };
 
-const createCatalogueItem = async (payload: ICreateCatalogueItem, actorId: string) => {
+const createCatalogueItem = async (
+  payload: ICreateCatalogueItem,
+  actorId: string,
+) => {
   const data = await toRow(payload);
   if (data.code) await assertCodeFree(data.code);
 
@@ -186,7 +228,13 @@ const createCatalogueItem = async (payload: ICreateCatalogueItem, actorId: strin
       insert.values,
     );
     await logAudit(
-      { actor_id: actorId, action: "CREATE", entity_type: "catalogue_item", entity_id: result.rows[0].id, changes: { name: data.name, code: data.code ?? null } },
+      {
+        actor_id: actorId,
+        action: "CREATE",
+        entity_type: "catalogue_item",
+        entity_id: result.rows[0].id,
+        changes: { name: data.name, code: data.code ?? null },
+      },
       client,
     );
     return result.rows[0].id as string;
@@ -196,7 +244,11 @@ const createCatalogueItem = async (payload: ICreateCatalogueItem, actorId: strin
 };
 
 // Catalogue items are never deleted (old quotations point at them); deactivate instead
-const updateCatalogueItem = async (id: string, payload: IUpdateCatalogueItem, actorId: string) => {
+const updateCatalogueItem = async (
+  id: string,
+  payload: IUpdateCatalogueItem,
+  actorId: string,
+) => {
   const before = await getCatalogueItemById(id);
   const data = await toRow(payload);
   if (data.code) await assertCodeFree(data.code, id);
@@ -209,9 +261,18 @@ const updateCatalogueItem = async (id: string, payload: IUpdateCatalogueItem, ac
   values.push(id);
 
   await transaction(async (client) => {
-    await client.query(`UPDATE catalogue_items SET ${updates.join(", ")} WHERE id = $${paramCount}::uuid`, values);
+    await client.query(
+      `UPDATE catalogue_items SET ${updates.join(", ")} WHERE id = $${paramCount}::uuid`,
+      values,
+    );
     await logAudit(
-      { actor_id: actorId, action: "UPDATE", entity_type: "catalogue_item", entity_id: id, changes: { name: before.name, ...payload } },
+      {
+        actor_id: actorId,
+        action: "UPDATE",
+        entity_type: "catalogue_item",
+        entity_id: id,
+        changes: { name: before.name, ...payload },
+      },
       client,
     );
   });
