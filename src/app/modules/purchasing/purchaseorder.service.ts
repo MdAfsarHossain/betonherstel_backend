@@ -49,7 +49,10 @@ const asList = (value: any): string[] =>
 const assertDay = (value: any, label: string) => {
   const day = String(value);
   if (!isValidDay(day)) {
-    throw new ApiError(httpStatus.BAD_REQUEST, `${label} must be a date like 2026-11-30!`);
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      `${label} must be a date like 2026-11-30!`,
+    );
   }
   return day;
 };
@@ -64,14 +67,20 @@ const loadProject = async (client: any, projectId: string) => {
     throw new ApiError(httpStatus.NOT_FOUND, "Project not found!");
   }
   if (result.rows[0].closed_at) {
-    throw new ApiError(httpStatus.CONFLICT, "This project is closed. Reopen it before ordering for it!");
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      "This project is closed. Reopen it before ordering for it!",
+    );
   }
   return result.rows[0];
 };
 
 const assertNotPast = (day: string | null | undefined) => {
   if (day && day < amsterdamToday()) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "The expected delivery date cannot be in the past!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "The expected delivery date cannot be in the past!",
+    );
   }
 };
 
@@ -134,21 +143,39 @@ export const readPurchaseOrder = async (id: string, client?: any) => {
 
   const detailedLines = lines.rows.map((l: any) => ({
     ...l,
-    quantity_outstanding: Math.round((l.quantity - l.quantity_received) * 1000) / 1000,
+    quantity_outstanding:
+      Math.round((l.quantity - l.quantity_received) * 1000) / 1000,
   }));
   const calculation = totalsToAmounts(
     calculateTotals(lines.rows.map((l: any) => ({ ...l, cost_price: 0 }))),
   );
 
   const live = invoices.rows.filter((i: any) => i.status !== "VOID");
-  const invoicedExclCents = live.reduce((n: number, i: any) => n + toCents(i.amount_excl_vat), 0);
-  const totalLineCents = lines.rows.reduce((n: number, l: any) => n + toCents(l.line_total), 0);
-  const receivedCents = lines.rows.reduce((n: number, l: any) => n + Math.round(toCents(l.line_total) * (l.quantity_received / l.quantity)), 0);
+  const invoicedExclCents = live.reduce(
+    (n: number, i: any) => n + toCents(i.amount_excl_vat),
+    0,
+  );
+  const totalLineCents = lines.rows.reduce(
+    (n: number, l: any) => n + toCents(l.line_total),
+    0,
+  );
+  const receivedCents = lines.rows.reduce(
+    (n: number, l: any) =>
+      n +
+      Math.round(toCents(l.line_total) * (l.quantity_received / l.quantity)),
+    0,
+  );
 
   return {
     ...po,
     delivery_address: po.delivery_street
-      ? { street: po.delivery_street, house_number: po.delivery_house_number, postcode: po.delivery_postcode, city: po.delivery_city, country: po.delivery_country }
+      ? {
+          street: po.delivery_street,
+          house_number: po.delivery_house_number,
+          postcode: po.delivery_postcode,
+          city: po.delivery_city,
+          country: po.delivery_country,
+        }
       : null,
     lines: detailedLines,
     calculation,
@@ -157,9 +184,14 @@ export const readPurchaseOrder = async (id: string, client?: any) => {
       excl_vat: fromCents(invoicedExclCents),
       // more invoiced than ordered (a warning, not a block)
       over_ordered: invoicedExclCents > toCents(po.total_excl_vat),
-      remaining_excl_vat: fromCents(Math.max(0, toCents(po.total_excl_vat) - invoicedExclCents)),
+      remaining_excl_vat: fromCents(
+        Math.max(0, toCents(po.total_excl_vat) - invoicedExclCents),
+      ),
     },
-    received_percentage: totalLineCents > 0 ? Math.round((receivedCents / totalLineCents) * 100) : 0,
+    received_percentage:
+      totalLineCents > 0
+        ? Math.round((receivedCents / totalLineCents) * 100)
+        : 0,
     can_edit: po.status === "DRAFT",
     can_order: po.status === "DRAFT" && lines.rows.length > 0,
     can_send: ["ORDERED", "PARTIALLY_RECEIVED"].includes(po.status),
@@ -171,7 +203,8 @@ export const readPurchaseOrder = async (id: string, client?: any) => {
 const getPurchaseOrderById = (id: string) => readPurchaseOrder(id);
 
 const getAllPurchaseOrders = async (params: Record<string, any>) => {
-  const { page, limit, skip, sortBy, sortOrder } = paginationHelper.calculatePagination(params as any);
+  const { page, limit, skip, sortBy, sortOrder } =
+    paginationHelper.calculatePagination(params as any);
 
   const sortable: Record<string, string> = {
     created_at: "po.created_at",
@@ -188,8 +221,11 @@ const getAllPurchaseOrders = async (params: Record<string, any>) => {
   const values: any[] = [];
   let n = 1;
 
-  if (params.searchTerm) {
-    const term = String(Array.isArray(params.searchTerm) ? params.searchTerm[0] : params.searchTerm)
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    const term = String(
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
+    )
       .trim()
       .replace(/[\\%_]/g, "\\$&");
     conditions.push(
@@ -200,8 +236,15 @@ const getAllPurchaseOrders = async (params: Record<string, any>) => {
   }
   if (params.status) {
     const statuses = asList(params.status).map((s) => s.toUpperCase());
-    if (statuses.some((s) => !(purchaseOrderStatuses as readonly string[]).includes(s))) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "Status should be DRAFT, ORDERED, PARTIALLY_RECEIVED, RECEIVED or CANCELLED!");
+    if (
+      statuses.some(
+        (s) => !(purchaseOrderStatuses as readonly string[]).includes(s),
+      )
+    ) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Status should be DRAFT, ORDERED, PARTIALLY_RECEIVED, RECEIVED or CANCELLED!",
+      );
     }
     conditions.push(`po.status = ANY($${n++}::"PurchaseOrderStatus"[])`);
     values.push(statuses);
@@ -269,8 +312,19 @@ const getAllPurchaseOrders = async (params: Record<string, any>) => {
   const totalPage = Math.ceil(total / limit);
   return {
     data: result.rows,
-    totals: { orders: total, total_excl_vat: round2(totals.rows[0].ordered), open_excl_vat: round2(totals.rows[0].open) },
-    meta: { page, limit, total, totalPage, hasNextPage: page < totalPage, hasPrevPage: page > 1 },
+    totals: {
+      orders: total,
+      total_excl_vat: round2(totals.rows[0].ordered),
+      open_excl_vat: round2(totals.rows[0].open),
+    },
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage,
+      hasNextPage: page < totalPage,
+      hasPrevPage: page > 1,
+    },
   };
 };
 
@@ -278,13 +332,18 @@ const getAllPurchaseOrders = async (params: Record<string, any>) => {
 // Creating and editing a draft (FR-PUR-01)
 // ---------------------------------------------------------------------------
 
-const createPurchaseOrder = async (input: ICreatePurchaseOrder, actorId: string) => {
+const createPurchaseOrder = async (
+  input: ICreatePurchaseOrder,
+  actorId: string,
+) => {
   assertNotPast(input.expected_delivery_date);
   const prepared = input.lines ? await prepareLines(input.lines) : [];
 
   const id = await transaction(async (client) => {
     const supplier = await loadSupplier(client, input.supplier_id);
-    const project = input.project_id ? await loadProject(client, input.project_id) : null;
+    const project = input.project_id
+      ? await loadProject(client, input.project_id)
+      : null;
 
     // The delivery address: the one given, else the project's
     const address =
@@ -321,7 +380,10 @@ const createPurchaseOrder = async (input: ICreatePurchaseOrder, actorId: string)
         address?.city ?? null,
         address?.country ?? null,
         clean(input.recipient_name) ?? supplier.contact_name ?? supplier.name,
-        clean(input.recipient_email)?.toLowerCase() ?? supplier.contact_email ?? supplier.email ?? null,
+        clean(input.recipient_email)?.toLowerCase() ??
+          supplier.contact_email ??
+          supplier.email ??
+          null,
         clean(input.notes),
         clean(input.internal_notes),
         actorId,
@@ -331,7 +393,13 @@ const createPurchaseOrder = async (input: ICreatePurchaseOrder, actorId: string)
     await insertLines(client, poId, prepared);
     await recomputeTotals(client, poId);
     await logAudit(
-      { actor_id: actorId, action: "CREATE", entity_type: "purchase_order", entity_id: poId, changes: { supplier_id: supplier.id, project_id: project?.id ?? null } },
+      {
+        actor_id: actorId,
+        action: "CREATE",
+        entity_type: "purchase_order",
+        entity_id: poId,
+        changes: { supplier_id: supplier.id, project_id: project?.id ?? null },
+      },
       client,
     );
     return poId;
@@ -342,16 +410,29 @@ const createPurchaseOrder = async (input: ICreatePurchaseOrder, actorId: string)
 
 // A draft can change freely. Once ordered, only the delivery date and the office's own note:
 // what the supplier received must not change behind their back.
-const updatePurchaseOrder = async (id: string, payload: IPurchaseOrderHeader, actorId: string) => {
-  if (payload.expected_delivery_date !== undefined) assertNotPast(payload.expected_delivery_date);
+const updatePurchaseOrder = async (
+  id: string,
+  payload: IPurchaseOrderHeader,
+  actorId: string,
+) => {
+  if (payload.expected_delivery_date !== undefined)
+    assertNotPast(payload.expected_delivery_date);
 
   await transaction(async (client) => {
     const po = await lockPurchaseOrder(client, id);
     if (po.status === "CANCELLED") {
-      throw new ApiError(httpStatus.CONFLICT, "A cancelled purchase order cannot be changed!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "A cancelled purchase order cannot be changed!",
+      );
     }
 
-    const allowed = po.status === "DRAFT" ? null : po.status === "RECEIVED" ? ["internal_notes"] : ["expected_delivery_date", "internal_notes"];
+    const allowed =
+      po.status === "DRAFT"
+        ? null
+        : po.status === "RECEIVED"
+          ? ["internal_notes"]
+          : ["expected_delivery_date", "internal_notes"];
     if (allowed && Object.keys(payload).some((k) => !allowed.includes(k))) {
       throw new ApiError(
         httpStatus.CONFLICT,
@@ -361,18 +442,28 @@ const updatePurchaseOrder = async (id: string, payload: IPurchaseOrderHeader, ac
 
     const data: Record<string, any> = {};
     if (payload.title !== undefined) data.title = clean(payload.title);
-    if (payload.supplier_reference !== undefined) data.supplier_reference = clean(payload.supplier_reference);
+    if (payload.supplier_reference !== undefined)
+      data.supplier_reference = clean(payload.supplier_reference);
     if (payload.language !== undefined) data.language = payload.language;
-    if (payload.expected_delivery_date !== undefined) data.expected_delivery_date = payload.expected_delivery_date;
-    if (payload.recipient_name !== undefined) data.recipient_name = clean(payload.recipient_name);
-    if (payload.recipient_email !== undefined) data.recipient_email = clean(payload.recipient_email)?.toLowerCase() ?? null;
+    if (payload.expected_delivery_date !== undefined)
+      data.expected_delivery_date = payload.expected_delivery_date;
+    if (payload.recipient_name !== undefined)
+      data.recipient_name = clean(payload.recipient_name);
+    if (payload.recipient_email !== undefined)
+      data.recipient_email =
+        clean(payload.recipient_email)?.toLowerCase() ?? null;
     if (payload.notes !== undefined) data.notes = clean(payload.notes);
-    if (payload.internal_notes !== undefined) data.internal_notes = clean(payload.internal_notes);
+    if (payload.internal_notes !== undefined)
+      data.internal_notes = clean(payload.internal_notes);
     if (payload.project_id !== undefined) {
-      data.project_id = payload.project_id ? (await loadProject(client, payload.project_id)).id : null;
+      data.project_id = payload.project_id
+        ? (await loadProject(client, payload.project_id)).id
+        : null;
     }
     if (payload.delivery_address !== undefined) {
-      const a = payload.delivery_address ? normalizeAddress(payload.delivery_address) : null;
+      const a = payload.delivery_address
+        ? normalizeAddress(payload.delivery_address)
+        : null;
       data.delivery_street = a?.street ?? null;
       data.delivery_house_number = a?.house_number ?? null;
       data.delivery_postcode = a?.postcode ?? null;
@@ -380,7 +471,11 @@ const updatePurchaseOrder = async (id: string, payload: IPurchaseOrderHeader, ac
       data.delivery_country = a?.country ?? null;
     }
 
-    const casts: Record<string, string> = { language: '::"Language"', expected_delivery_date: "::date", project_id: "::uuid" };
+    const casts: Record<string, string> = {
+      language: '::"Language"',
+      expected_delivery_date: "::date",
+      project_id: "::uuid",
+    };
     const updates: string[] = [];
     const values: any[] = [];
     let n = 1;
@@ -393,7 +488,10 @@ const updatePurchaseOrder = async (id: string, payload: IPurchaseOrderHeader, ac
     }
     updates.push(`updated_at = CURRENT_TIMESTAMP`);
     values.push(id);
-    await client.query(`UPDATE purchase_orders SET ${updates.join(", ")} WHERE id = $${n}::uuid`, values);
+    await client.query(
+      `UPDATE purchase_orders SET ${updates.join(", ")} WHERE id = $${n}::uuid`,
+      values,
+    );
 
     if (po.status !== "DRAFT" && payload.expected_delivery_date !== undefined) {
       await logPurchasingEvent(
@@ -405,24 +503,52 @@ const updatePurchaseOrder = async (id: string, payload: IPurchaseOrderHeader, ac
         actorId,
       );
     }
-    await logAudit({ actor_id: actorId, action: "UPDATE", entity_type: "purchase_order", entity_id: id, changes: { fields: Object.keys(data) } }, client);
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "UPDATE",
+        entity_type: "purchase_order",
+        entity_id: id,
+        changes: { fields: Object.keys(data) },
+      },
+      client,
+    );
   });
 
   return readPurchaseOrder(id);
 };
 
-const setLines = async (id: string, lines: IPurchaseLineInput[], actorId: string) => {
+const setLines = async (
+  id: string,
+  lines: IPurchaseLineInput[],
+  actorId: string,
+) => {
   const prepared = await prepareLines(lines);
 
   await transaction(async (client) => {
     const po = await lockPurchaseOrder(client, id);
     if (po.status !== "DRAFT") {
-      throw new ApiError(httpStatus.CONFLICT, "Only a draft purchase order can be changed. Cancel it and make a new one!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Only a draft purchase order can be changed. Cancel it and make a new one!",
+      );
     }
-    await client.query(`DELETE FROM purchase_order_lines WHERE purchase_order_id = $1::uuid`, [id]);
+    await client.query(
+      `DELETE FROM purchase_order_lines WHERE purchase_order_id = $1::uuid`,
+      [id],
+    );
     await insertLines(client, id, prepared);
     await recomputeTotals(client, id);
-    await logAudit({ actor_id: actorId, action: "UPDATE", entity_type: "purchase_order", entity_id: id, changes: { lines: prepared.length } }, client);
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "UPDATE",
+        entity_type: "purchase_order",
+        entity_id: id,
+        changes: { lines: prepared.length },
+      },
+      client,
+    );
   });
 
   return readPurchaseOrder(id);
@@ -432,10 +558,22 @@ const deletePurchaseOrder = async (id: string, actorId: string) => {
   await transaction(async (client) => {
     const po = await lockPurchaseOrder(client, id);
     if (po.status !== "DRAFT") {
-      throw new ApiError(httpStatus.CONFLICT, "Only a draft can be deleted. An ordered purchase order is cancelled instead!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Only a draft can be deleted. An ordered purchase order is cancelled instead!",
+      );
     }
     await client.query(`DELETE FROM purchase_orders WHERE id = $1::uuid`, [id]);
-    await logAudit({ actor_id: actorId, action: "DELETE", entity_type: "purchase_order", entity_id: id, changes: { draft: true } }, client);
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "DELETE",
+        entity_type: "purchase_order",
+        entity_id: id,
+        changes: { draft: true },
+      },
+      client,
+    );
   });
 };
 
@@ -449,12 +587,22 @@ const pdfInput = (po: any, number: string, orderDate: string) => ({
   title: po.title,
   supplier_reference: po.supplier_reference,
   expected_delivery_date: po.expected_delivery_date,
-  supplier: { name: po.supplier.name, contact_name: po.recipient_name && po.recipient_name !== po.supplier.name ? po.recipient_name : null },
+  supplier: {
+    name: po.supplier.name,
+    contact_name:
+      po.recipient_name && po.recipient_name !== po.supplier.name
+        ? po.recipient_name
+        : null,
+  },
   project: po.project,
   delivery_lines: po.delivery_address
     ? [
-        [po.delivery_address.street, po.delivery_address.house_number].filter(Boolean).join(" "),
-        [po.delivery_address.postcode, po.delivery_address.city].filter(Boolean).join(" "),
+        [po.delivery_address.street, po.delivery_address.house_number]
+          .filter(Boolean)
+          .join(" "),
+        [po.delivery_address.postcode, po.delivery_address.city]
+          .filter(Boolean)
+          .join(" "),
       ].filter(Boolean)
     : [],
   notes: po.notes,
@@ -465,23 +613,36 @@ const pdfInput = (po: any, number: string, orderDate: string) => ({
 });
 
 // Draft -> Ordered: the number, the order date and the PDF are made in one transaction
-const orderPurchaseOrder = async (id: string, input: IOrderPurchaseOrder, actorId: string) => {
+const orderPurchaseOrder = async (
+  id: string,
+  input: IOrderPurchaseOrder,
+  actorId: string,
+) => {
   const company = await SettingsService.getCompanySettings();
   const logo = await loadLogo(company.logo_url);
 
   await transaction(async (client) => {
     const po = await lockPurchaseOrder(client, id);
     if (po.status !== "DRAFT") {
-      throw new ApiError(httpStatus.CONFLICT, "This purchase order has already been ordered!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "This purchase order has already been ordered!",
+      );
     }
     const totals = await recomputeTotals(client, id);
     if (totals.totalCents <= 0) {
-      throw new ApiError(httpStatus.CONFLICT, "A purchase order needs lines with a total above zero!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "A purchase order needs lines with a total above zero!",
+      );
     }
     await loadSupplier(client, po.supplier_id);
     if (po.project_id) await loadProject(client, po.project_id);
 
-    const number = await SettingsService.nextDocumentNumber("purchase_order", client);
+    const number = await SettingsService.nextDocumentNumber(
+      "purchase_order",
+      client,
+    );
     const orderDate = amsterdamToday();
     await client.query(
       `
@@ -495,8 +656,16 @@ const orderPurchaseOrder = async (id: string, input: IOrderPurchaseOrder, actorI
 
     const view = await readPurchaseOrder(id, client);
     const language = toLanguage(view.language);
-    const pdf = await buildPurchaseOrderPdf(pdfInput(view, number, orderDate), company, language, { logo });
-    await client.query(`UPDATE purchase_orders SET pdf_data = $2 WHERE id = $1::uuid`, [id, pdf]);
+    const pdf = await buildPurchaseOrderPdf(
+      pdfInput(view, number, orderDate),
+      company,
+      language,
+      { logo },
+    );
+    await client.query(
+      `UPDATE purchase_orders SET pdf_data = $2 WHERE id = $1::uuid`,
+      [id, pdf],
+    );
 
     await logPurchasingEvent(
       client,
@@ -508,7 +677,13 @@ const orderPurchaseOrder = async (id: string, input: IOrderPurchaseOrder, actorI
       { metadata: { project_id: po.project_id } },
     );
     await logAudit(
-      { actor_id: actorId, action: "STATUS_CHANGE", entity_type: "purchase_order", entity_id: id, changes: { to: "ORDERED", number, total_excl_vat: view.total_excl_vat } },
+      {
+        actor_id: actorId,
+        action: "STATUS_CHANGE",
+        entity_type: "purchase_order",
+        entity_id: id,
+        changes: { to: "ORDERED", number, total_excl_vat: view.total_excl_vat },
+      },
       client,
     );
   });
@@ -528,7 +703,11 @@ const orderPurchaseOrder = async (id: string, input: IOrderPurchaseOrder, actorI
 };
 
 // Emails the PDF to the supplier. Marked as sent only once the email has really gone out.
-const sendPurchaseOrder = async (id: string, emailOverride: string | undefined, actorId: string) => {
+const sendPurchaseOrder = async (
+  id: string,
+  emailOverride: string | undefined,
+  actorId: string,
+) => {
   assertUuid(id, "purchase order id");
   const found = await query(
     `
@@ -547,11 +726,20 @@ const sendPurchaseOrder = async (id: string, emailOverride: string | undefined, 
   }
   const po = found.rows[0];
   if (!["ORDERED", "PARTIALLY_RECEIVED"].includes(po.status) || !po.pdf_data) {
-    throw new ApiError(httpStatus.CONFLICT, "Only an ordered purchase order can be sent. Order it first!");
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      "Only an ordered purchase order can be sent. Order it first!",
+    );
   }
-  const to = clean(emailOverride)?.toLowerCase() ?? po.recipient_email ?? po.supplier_email;
+  const to =
+    clean(emailOverride)?.toLowerCase() ??
+    po.recipient_email ??
+    po.supplier_email;
   if (!to) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "There is no email address to send this to!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "There is no email address to send this to!",
+    );
   }
   const language: TLanguage = toLanguage(po.language);
 
@@ -562,18 +750,38 @@ const sendPurchaseOrder = async (id: string, emailOverride: string | undefined, 
     variables: {
       name: po.recipient_name ?? po.supplier_name,
       purchase_order_number: po.number,
-      project: po.project_number ? `${po.project_number} ${po.project_title}` : "-",
-      expected_delivery: po.expected ? formatDate(`${po.expected}T12:00:00Z`, language) : "-",
+      project: po.project_number
+        ? `${po.project_number} ${po.project_title}`
+        : "-",
+      expected_delivery: po.expected
+        ? formatDate(`${po.expected}T12:00:00Z`, language)
+        : "-",
       total: formatMoney(po.total, language),
     },
-    attachments: [{ filename: `${po.number}.pdf`, content: po.pdf_data, contentType: "application/pdf" }],
+    attachments: [
+      {
+        filename: `${po.number}.pdf`,
+        content: po.pdf_data,
+        contentType: "application/pdf",
+      },
+    ],
     related: { type: "purchase_order", id },
     sentBy: actorId,
   });
 
   await transaction(async (client) => {
-    await client.query(`UPDATE purchase_orders SET sent_at = CURRENT_TIMESTAMP, sent_to = $2 WHERE id = $1::uuid`, [id, to]);
-    await logPurchasingEvent(client, po.supplier_id, { type: "purchase_order", id }, "PURCHASE_ORDER_SENT", `Purchase order ${po.number} sent to ${to}`, actorId);
+    await client.query(
+      `UPDATE purchase_orders SET sent_at = CURRENT_TIMESTAMP, sent_to = $2 WHERE id = $1::uuid`,
+      [id, to],
+    );
+    await logPurchasingEvent(
+      client,
+      po.supplier_id,
+      { type: "purchase_order", id },
+      "PURCHASE_ORDER_SENT",
+      `Purchase order ${po.number} sent to ${to}`,
+      actorId,
+    );
   });
 
   return { sent_to: to };
@@ -581,18 +789,27 @@ const sendPurchaseOrder = async (id: string, emailOverride: string | undefined, 
 
 const getPdf = async (id: string) => {
   assertUuid(id, "purchase order id");
-  const found = await query(`SELECT id, number, status, pdf_data FROM purchase_orders WHERE id = $1::uuid`, [id]);
+  const found = await query(
+    `SELECT id, number, status, pdf_data FROM purchase_orders WHERE id = $1::uuid`,
+    [id],
+  );
   if (found.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Purchase order not found!");
   }
   const row = found.rows[0];
-  if (row.pdf_data) return { pdf: row.pdf_data as Buffer, filename: `${row.number}.pdf` };
+  if (row.pdf_data)
+    return { pdf: row.pdf_data as Buffer, filename: `${row.number}.pdf` };
 
   // A draft gets a preview (not stored)
   const company = await SettingsService.getCompanySettings();
   const logo = await loadLogo(company.logo_url);
   const view = await readPurchaseOrder(id);
-  const pdf = await buildPurchaseOrderPdf(pdfInput(view, "DRAFT", amsterdamToday()), company, toLanguage(view.language), { logo });
+  const pdf = await buildPurchaseOrderPdf(
+    pdfInput(view, "DRAFT", amsterdamToday()),
+    company,
+    toLanguage(view.language),
+    { logo },
+  );
   return { pdf, filename: "purchase-order-draft.pdf" };
 };
 
@@ -601,11 +818,18 @@ const getPdf = async (id: string) => {
 // ---------------------------------------------------------------------------
 
 // Books what has arrived. When every line is complete the order is RECEIVED.
-const receiveGoods = async (id: string, input: IReceiveGoods, actorId: string) => {
+const receiveGoods = async (
+  id: string,
+  input: IReceiveGoods,
+  actorId: string,
+) => {
   await transaction(async (client) => {
     const po = await lockPurchaseOrder(client, id);
     if (!["ORDERED", "PARTIALLY_RECEIVED"].includes(po.status)) {
-      throw new ApiError(httpStatus.CONFLICT, "Goods can only be received on an ordered purchase order!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Goods can only be received on an ordered purchase order!",
+      );
     }
 
     const lines = await client.query(
@@ -619,27 +843,44 @@ const receiveGoods = async (id: string, input: IReceiveGoods, actorId: string) =
     if (input.all) {
       picks = lines.rows
         .filter((l: any) => l.quantity - l.received > 0.0004)
-        .map((l: any) => ({ line: l, quantity: Math.round((l.quantity - l.received) * 1000) / 1000 }));
+        .map((l: any) => ({
+          line: l,
+          quantity: Math.round((l.quantity - l.received) * 1000) / 1000,
+        }));
       if (picks.length === 0) {
-        throw new ApiError(httpStatus.CONFLICT, "Everything has already been received!");
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          "Everything has already been received!",
+        );
       }
     } else {
       const seen = new Set<string>();
       picks = (input.lines ?? []).map((p) => {
         const line = byId.get(p.line_id);
-        if (!line) throw new ApiError(httpStatus.BAD_REQUEST, "A line does not belong to this purchase order!");
-        if (seen.has(line.id)) throw new ApiError(httpStatus.BAD_REQUEST, "A line appears twice!");
+        if (!line)
+          throw new ApiError(
+            httpStatus.BAD_REQUEST,
+            "A line does not belong to this purchase order!",
+          );
+        if (seen.has(line.id))
+          throw new ApiError(httpStatus.BAD_REQUEST, "A line appears twice!");
         seen.add(line.id);
         const left = Math.round((line.quantity - line.received) * 1000) / 1000;
         if (p.quantity > left + 1e-9) {
-          throw new ApiError(httpStatus.CONFLICT, `Only ${left} of "${line.description}" is still outstanding!`);
+          throw new ApiError(
+            httpStatus.CONFLICT,
+            `Only ${left} of "${line.description}" is still outstanding!`,
+          );
         }
         return { line, quantity: p.quantity };
       });
     }
 
     for (const pick of picks) {
-      await client.query(`UPDATE purchase_order_lines SET quantity_received = quantity_received + $2 WHERE id = $1::uuid`, [pick.line.id, pick.quantity]);
+      await client.query(
+        `UPDATE purchase_order_lines SET quantity_received = quantity_received + $2 WHERE id = $1::uuid`,
+        [pick.line.id, pick.quantity],
+      );
     }
 
     const open = await client.query(
@@ -661,23 +902,41 @@ const receiveGoods = async (id: string, input: IReceiveGoods, actorId: string) =
       actorId,
       { metadata: { lines: picks.length } },
     );
-    await logAudit({ actor_id: actorId, action: "UPDATE", entity_type: "purchase_order", entity_id: id, changes: { received_lines: picks.length, complete: done } }, client);
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "UPDATE",
+        entity_type: "purchase_order",
+        entity_id: id,
+        changes: { received_lines: picks.length, complete: done },
+      },
+      client,
+    );
   });
 
   return readPurchaseOrder(id);
 };
 
 // Only an order nothing has been delivered or invoiced against
-const cancelPurchaseOrder = async (id: string, reason: string, actorId: string) => {
+const cancelPurchaseOrder = async (
+  id: string,
+  reason: string,
+  actorId: string,
+) => {
   await transaction(async (client) => {
     const po = await lockPurchaseOrder(client, id);
     if (po.status === "DRAFT") {
-      throw new ApiError(httpStatus.CONFLICT, "A draft is deleted, not cancelled!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "A draft is deleted, not cancelled!",
+      );
     }
     if (po.status !== "ORDERED") {
       throw new ApiError(
         httpStatus.CONFLICT,
-        po.status === "CANCELLED" ? "This purchase order is already cancelled!" : "Goods have been received on this purchase order, so it cannot be cancelled!",
+        po.status === "CANCELLED"
+          ? "This purchase order is already cancelled!"
+          : "Goods have been received on this purchase order, so it cannot be cancelled!",
       );
     }
     const invoices = await client.query(
@@ -685,17 +944,37 @@ const cancelPurchaseOrder = async (id: string, reason: string, actorId: string) 
       [id],
     );
     if (invoices.rows[0].n > 0) {
-      throw new ApiError(httpStatus.CONFLICT, "A supplier invoice is linked to this purchase order, so it cannot be cancelled!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "A supplier invoice is linked to this purchase order, so it cannot be cancelled!",
+      );
     }
 
     await client.query(
       `UPDATE purchase_orders SET status = 'CANCELLED', cancelled_at = CURRENT_TIMESTAMP, cancel_reason = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid`,
       [id, reason.trim()],
     );
-    await logPurchasingEvent(client, po.supplier_id, { type: "purchase_order", id }, "PURCHASE_ORDER_CANCELLED", `Purchase order ${po.number} cancelled`, actorId, {
-      description: reason.trim(),
-    });
-    await logAudit({ actor_id: actorId, action: "STATUS_CHANGE", entity_type: "purchase_order", entity_id: id, changes: { to: "CANCELLED", reason: reason.trim() } }, client);
+    await logPurchasingEvent(
+      client,
+      po.supplier_id,
+      { type: "purchase_order", id },
+      "PURCHASE_ORDER_CANCELLED",
+      `Purchase order ${po.number} cancelled`,
+      actorId,
+      {
+        description: reason.trim(),
+      },
+    );
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "STATUS_CHANGE",
+        entity_type: "purchase_order",
+        entity_id: id,
+        changes: { to: "CANCELLED", reason: reason.trim() },
+      },
+      client,
+    );
   });
 
   return readPurchaseOrder(id);
@@ -707,12 +986,17 @@ const cancelPurchaseOrder = async (id: string, reason: string, actorId: string) 
 
 const getHistory = async (id: string, params: Record<string, any>) => {
   assertUuid(id, "purchase order id");
-  const exists = await query(`SELECT 1 FROM purchase_orders WHERE id = $1::uuid`, [id]);
+  const exists = await query(
+    `SELECT 1 FROM purchase_orders WHERE id = $1::uuid`,
+    [id],
+  );
   if (exists.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Purchase order not found!");
   }
 
-  const { page, limit, skip } = paginationHelper.calculatePagination(params as any);
+  const { page, limit, skip } = paginationHelper.calculatePagination(
+    params as any,
+  );
   const scope = `t.entity_type = 'purchase_order' AND t.entity_id = $1::uuid`;
   const [result, count] = await Promise.all([
     query(
@@ -724,13 +1008,22 @@ const getHistory = async (id: string, params: Record<string, any>) => {
       `,
       [id, limit, skip],
     ),
-    query(`SELECT COUNT(*) AS total FROM relation_timeline t WHERE ${scope}`, [id]),
+    query(`SELECT COUNT(*) AS total FROM relation_timeline t WHERE ${scope}`, [
+      id,
+    ]),
   ]);
   const total = parseInt(count.rows[0].total);
   const totalPage = Math.ceil(total / limit);
   return {
     data: result.rows,
-    meta: { page, limit, total, totalPage, hasNextPage: page < totalPage, hasPrevPage: page > 1 },
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage,
+      hasNextPage: page < totalPage,
+      hasPrevPage: page > 1,
+    },
   };
 };
 
