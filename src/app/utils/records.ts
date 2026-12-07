@@ -62,9 +62,15 @@ export const assertRecordType = (type: string) => {
 export const assertRecordExists = async (type: string, id: string) => {
   const kind = assertRecordType(type);
   assertUuid(id, "record id");
-  const found = await query(`SELECT 1 FROM ${recordTables[kind]} WHERE id = $1::uuid`, [id]);
+  const found = await query(
+    `SELECT 1 FROM ${recordTables[kind]} WHERE id = $1::uuid`,
+    [id],
+  );
   if (found.rows.length === 0) {
-    throw new ApiError(httpStatus.NOT_FOUND, `The ${kind.replace(/_/g, " ")} was not found!`);
+    throw new ApiError(
+      httpStatus.NOT_FOUND,
+      `The ${kind.replace(/_/g, " ")} was not found!`,
+    );
   }
 };
 
@@ -82,4 +88,5 @@ const paths: Record<TRecordType, string> = {
   subcontract_assignment: "subcontract-assignments",
   subscription: "subscriptions",
 };
-export const recordWebPath = (type: TRecordType, id: string) => `/${paths[type]}/${id}`;
+export const recordWebPath = (type: TRecordType, id: string) =>
+  `/${paths[type]}/${id}`;
