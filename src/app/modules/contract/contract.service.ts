@@ -142,8 +142,10 @@ const getAll = async (params: Record<string, any>) => {
       `s.status = 'ACTIVE' AND s.next_billing_date <= ${push(addDays(amsterdamToday(), days))}::date`,
     );
   }
-  if (params.searchTerm) {
-    const term = `%${String(params.searchTerm)
+
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    const term = `%${String(searchValue)
       .trim()
       .replace(/[%_\\]/g, "\\$&")}%`;
     const p = push(term);
