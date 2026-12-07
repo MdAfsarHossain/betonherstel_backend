@@ -29,7 +29,12 @@ import {
   assignmentStatuses,
 } from "./subcontracting.interface";
 import { buildAssignmentPdf } from "./subcontracting.pdf";
-import { clean, lockAssignment, logAssignmentEvent, syncAssignmentInvoiced } from "./subcontracting.shared";
+import {
+  clean,
+  lockAssignment,
+  logAssignmentEvent,
+  syncAssignmentInvoiced,
+} from "./subcontracting.shared";
 
 // Uitbesteden (SRS 4.13): a part of a project is given to a subcontractor with a scope, a
 // planned period and an agreed price (FR-SUB-01), sent as a work instruction (FR-SUB-02),
@@ -48,12 +53,21 @@ const asList = (value: any): string[] =>
 const assertDay = (value: any, label: string) => {
   const day = String(value);
   if (!isValidDay(day)) {
-    throw new ApiError(httpStatus.BAD_REQUEST, `${label} must be a date like 2026-11-30!`);
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      `${label} must be a date like 2026-11-30!`,
+    );
   }
   return day;
 };
 
-const normalizeAddress = (a: { street: string; house_number: string; postcode: string; city: string; country?: string }) => ({
+const normalizeAddress = (a: {
+  street: string;
+  house_number: string;
+  postcode: string;
+  city: string;
+  country?: string;
+}) => ({
   street: a.street.trim(),
   house_number: a.house_number.trim(),
   postcode: normalizePostcode(a.postcode),
@@ -61,7 +75,8 @@ const normalizeAddress = (a: { street: string; house_number: string; postcode: s
   country: (a.country ?? "NL").toUpperCase(),
 });
 
-const portalUrl = (id: string) => `${config.frontend_url}/portal/assignments/${id}`;
+const portalUrl = (id: string) =>
+  `${config.frontend_url}/portal/assignments/${id}`;
 
 const loadProject = async (client: any, projectId: string) => {
   assertUuid(projectId, "project id");
@@ -73,7 +88,10 @@ const loadProject = async (client: any, projectId: string) => {
     throw new ApiError(httpStatus.NOT_FOUND, "Project not found!");
   }
   if (result.rows[0].closed_at) {
-    throw new ApiError(httpStatus.CONFLICT, "This project is closed. Reopen it before subcontracting work!");
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      "This project is closed. Reopen it before subcontracting work!",
+    );
   }
   return result.rows[0];
 };
@@ -81,8 +99,15 @@ const loadProject = async (client: any, projectId: string) => {
 // The VAT of a subcontracted job is usually reverse-charged (verlegd) inside construction
 const resolveVat = async (code: string | undefined) => {
   const company = await SettingsService.getCompanySettings();
-  const rates: { code: string; rate: number; reverse_charge: boolean }[] = company.vat_rates;
-  const wanted = code ?? (rates.find((v) => v.reverse_charge) ?? rates.find((v) => v.code === "21") ?? rates[0]).code;
+  const rates: { code: string; rate: number; reverse_charge: boolean }[] =
+    company.vat_rates;
+  const wanted =
+    code ??
+    (
+      rates.find((v) => v.reverse_charge) ??
+      rates.find((v) => v.code === "21") ??
+      rates[0]
+    ).code;
   const vat = rates.find((v) => v.code === wanted);
   if (!vat) {
     throw new ApiError(httpStatus.BAD_REQUEST, `Unknown VAT code ${wanted}!`);
@@ -153,13 +178,22 @@ export const readAssignment = async (id: string, client?: any) => {
   ]);
 
   const live = invoices.rows.filter((i: any) => i.status !== "VOID");
-  const invoicedCents = live.reduce((n: number, i: any) => n + toCents(i.amount_excl_vat), 0);
+  const invoicedCents = live.reduce(
+    (n: number, i: any) => n + toCents(i.amount_excl_vat),
+    0,
+  );
   const agreedCents = toCents(a.agreed_price_excl_vat);
 
   return {
     ...a,
     work_address: a.work_street
-      ? { street: a.work_street, house_number: a.work_house_number, postcode: a.work_postcode, city: a.work_city, country: a.work_country }
+      ? {
+          street: a.work_street,
+          house_number: a.work_house_number,
+          postcode: a.work_postcode,
+          city: a.work_city,
+          country: a.work_country,
+        }
       : null,
     progress: progress.rows,
     supplier_invoices: invoices.rows,
@@ -176,8 +210,11 @@ export const readAssignment = async (id: string, client?: any) => {
     can_report_progress: a.status === "CONFIRMED",
     can_complete: a.status === "CONFIRMED",
     can_reopen: a.status === "COMPLETED",
-    can_record_invoice: ["CONFIRMED", "COMPLETED", "INVOICED"].includes(a.status),
-    can_cancel: ["SENT", "CONFIRMED", "DECLINED"].includes(a.status) && live.length === 0,
+    can_record_invoice: ["CONFIRMED", "COMPLETED", "INVOICED"].includes(
+      a.status,
+    ),
+    can_cancel:
+      ["SENT", "CONFIRMED", "DECLINED"].includes(a.status) && live.length === 0,
     can_delete: a.status === "DRAFT",
   };
 };
@@ -185,7 +222,8 @@ export const readAssignment = async (id: string, client?: any) => {
 const getAssignmentById = (id: string) => readAssignment(id);
 
 const getAllAssignments = async (params: Record<string, any>) => {
-  const { page, limit, skip, sortBy, sortOrder } = paginationHelper.calculatePagination(params as any);
+  const { page, limit, skip, sortBy, sortOrder } =
+    paginationHelper.calculatePagination(params as any);
 
   const sortable: Record<string, string> = {
     created_at: "sa.created_at",
@@ -203,20 +241,34 @@ const getAllAssignments = async (params: Record<string, any>) => {
   const values: any[] = [];
   let n = 1;
 
-  if (params.searchTerm) {
-    const term = String(Array.isArray(params.searchTerm) ? params.searchTerm[0] : params.searchTerm)
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    const term = String(
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
+    )
       .trim()
       .replace(/[\\%_]/g, "\\$&");
-    conditions.push(`(sa.number ILIKE $${n} OR sa.title ILIKE $${n} OR s.name ILIKE $${n} OR p.number ILIKE $${n} OR p.title ILIKE $${n})`);
+    conditions.push(
+      `(sa.number ILIKE $${n} OR sa.title ILIKE $${n} OR s.name ILIKE $${n} OR p.number ILIKE $${n} OR p.title ILIKE $${n})`,
+    );
     values.push(`%${term}%`);
     n++;
   }
   if (params.status) {
     const statuses = asList(params.status).map((x) => x.toUpperCase());
-    if (statuses.some((x) => !(assignmentStatuses as readonly string[]).includes(x))) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "Status should be DRAFT, SENT, CONFIRMED, DECLINED, COMPLETED, INVOICED or CANCELLED!");
+    if (
+      statuses.some(
+        (x) => !(assignmentStatuses as readonly string[]).includes(x),
+      )
+    ) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Status should be DRAFT, SENT, CONFIRMED, DECLINED, COMPLETED, INVOICED or CANCELLED!",
+      );
     }
-    conditions.push(`sa.status = ANY($${n++}::"SubcontractAssignmentStatus"[])`);
+    conditions.push(
+      `sa.status = ANY($${n++}::"SubcontractAssignmentStatus"[])`,
+    );
     values.push(statuses);
   }
   for (const [param, column, label] of [
@@ -270,8 +322,18 @@ const getAllAssignments = async (params: Record<string, any>) => {
   const totalPage = Math.ceil(total / limit);
   return {
     data: result.rows,
-    totals: { assignments: total, agreed_excl_vat: Math.round(count.rows[0].agreed * 100) / 100 },
-    meta: { page, limit, total, totalPage, hasNextPage: page < totalPage, hasPrevPage: page > 1 },
+    totals: {
+      assignments: total,
+      agreed_excl_vat: Math.round(count.rows[0].agreed * 100) / 100,
+    },
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage,
+      hasNextPage: page < totalPage,
+      hasPrevPage: page > 1,
+    },
   };
 };
 
@@ -280,15 +342,24 @@ const getAllAssignments = async (params: Record<string, any>) => {
 // assignments are not on the calendar.
 const getSchedule = async (params: Record<string, any>) => {
   if (!params.from || !params.to) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "Give a from and a to date, like ?from=2026-11-01&to=2026-11-30!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "Give a from and a to date, like ?from=2026-11-01&to=2026-11-30!",
+    );
   }
   const from = assertDay(params.from, "from");
   const to = assertDay(params.to, "to");
   if (to < from) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "The to date cannot be before the from date!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "The to date cannot be before the from date!",
+    );
   }
   if (addDays(from, MAX_SCHEDULE_DAYS) < to) {
-    throw new ApiError(httpStatus.BAD_REQUEST, `A period can be at most ${MAX_SCHEDULE_DAYS} days!`);
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      `A period can be at most ${MAX_SCHEDULE_DAYS} days!`,
+    );
   }
 
   const values: any[] = [from, to];
@@ -331,7 +402,14 @@ const getSchedule = async (params: Record<string, any>) => {
       planned_end: r.planned_end,
       // an unconfirmed assignment is only an offer
       is_confirmed: r.status !== "SENT",
-      address: r.work_street ? [[r.work_street, r.work_house_number].filter(Boolean).join(" "), [r.work_postcode, r.work_city].filter(Boolean).join(" ")].filter(Boolean).join(", ") : null,
+      address: r.work_street
+        ? [
+            [r.work_street, r.work_house_number].filter(Boolean).join(" "),
+            [r.work_postcode, r.work_city].filter(Boolean).join(" "),
+          ]
+            .filter(Boolean)
+            .join(", ")
+        : null,
       subcontractor: r.subcontractor,
       project: r.project,
     })),
@@ -346,7 +424,12 @@ const createAssignment = async (input: ICreateAssignment, actorId: string) => {
   const vat = await resolveVat(input.vat_code);
 
   const id = await transaction(async (client) => {
-    const subcontractor = await loadSupplier(client, input.subcontractor_id, true, "SUBCONTRACTOR");
+    const subcontractor = await loadSupplier(
+      client,
+      input.subcontractor_id,
+      true,
+      "SUBCONTRACTOR",
+    );
     const project = await loadProject(client, input.project_id);
 
     // The work address: the one given, else the project's
@@ -390,23 +473,40 @@ const createAssignment = async (input: ICreateAssignment, actorId: string) => {
         address?.city ?? null,
         address?.country ?? null,
         input.language ?? toLanguage(subcontractor.preferred_language),
-        clean(input.recipient_name) ?? subcontractor.contact_name ?? subcontractor.name,
-        clean(input.recipient_email)?.toLowerCase() ?? subcontractor.contact_email ?? subcontractor.email ?? null,
+        clean(input.recipient_name) ??
+          subcontractor.contact_name ??
+          subcontractor.name,
+        clean(input.recipient_email)?.toLowerCase() ??
+          subcontractor.contact_email ??
+          subcontractor.email ??
+          null,
         clean(input.internal_notes),
         actorId,
       ],
     );
     const assignmentId = created.rows[0].id as string;
-    await logAssignmentEvent(client, subcontractor.id, assignmentId, "ASSIGNMENT_CREATED", `Assignment "${input.title.trim()}" drafted for ${project.number}`, actorId, {
-      metadata: { project_id: project.id },
-    });
+    await logAssignmentEvent(
+      client,
+      subcontractor.id,
+      assignmentId,
+      "ASSIGNMENT_CREATED",
+      `Assignment "${input.title.trim()}" drafted for ${project.number}`,
+      actorId,
+      {
+        metadata: { project_id: project.id },
+      },
+    );
     await logAudit(
       {
         actor_id: actorId,
         action: "CREATE",
         entity_type: "subcontract_assignment",
         entity_id: assignmentId,
-        changes: { project_id: project.id, subcontractor_id: subcontractor.id, agreed_price_excl_vat: input.agreed_price_excl_vat },
+        changes: {
+          project_id: project.id,
+          subcontractor_id: subcontractor.id,
+          agreed_price_excl_vat: input.agreed_price_excl_vat,
+        },
       },
       client,
     );
@@ -418,13 +518,21 @@ const createAssignment = async (input: ICreateAssignment, actorId: string) => {
 
 // A draft (or declined) assignment can change freely. Once the subcontractor has it, the scope,
 // price and VAT must not change behind their back: only the planned dates and the office's note.
-const updateAssignment = async (id: string, payload: IAssignmentHeader, actorId: string) => {
-  const vat = payload.vat_code !== undefined ? await resolveVat(payload.vat_code) : null;
+const updateAssignment = async (
+  id: string,
+  payload: IAssignmentHeader,
+  actorId: string,
+) => {
+  const vat =
+    payload.vat_code !== undefined ? await resolveVat(payload.vat_code) : null;
 
   await transaction(async (client) => {
     const a = await lockAssignment(client, id);
     if (a.status === "CANCELLED") {
-      throw new ApiError(httpStatus.CONFLICT, "A cancelled assignment cannot be changed!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "A cancelled assignment cannot be changed!",
+      );
     }
 
     const free = ["DRAFT", "DECLINED"].includes(a.status);
@@ -444,10 +552,17 @@ const updateAssignment = async (id: string, payload: IAssignmentHeader, actorId:
       );
     }
 
-    const start = payload.planned_start !== undefined ? payload.planned_start : a.planned_start;
-    const end = payload.planned_end !== undefined ? payload.planned_end : a.planned_end;
+    const start =
+      payload.planned_start !== undefined
+        ? payload.planned_start
+        : a.planned_start;
+    const end =
+      payload.planned_end !== undefined ? payload.planned_end : a.planned_end;
     if (start && end && end < start) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "The end date cannot be before the start date!");
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "The end date cannot be before the start date!",
+      );
     }
 
     const updates: string[] = [];
@@ -459,36 +574,71 @@ const updateAssignment = async (id: string, payload: IAssignmentHeader, actorId:
     };
 
     if (payload.title !== undefined) set("title", payload.title.trim());
-    if (payload.scope_description !== undefined) set("scope_description", payload.scope_description.trim());
-    if (payload.agreed_price_excl_vat !== undefined) set("agreed_price_excl_vat", payload.agreed_price_excl_vat);
+    if (payload.scope_description !== undefined)
+      set("scope_description", payload.scope_description.trim());
+    if (payload.agreed_price_excl_vat !== undefined)
+      set("agreed_price_excl_vat", payload.agreed_price_excl_vat);
     if (vat) {
       set("vat_code", vat.code);
       set("vat_rate", vat.rate);
       set("vat_reverse_charge", vat.reverse_charge);
     }
-    if (payload.planned_start !== undefined) set("planned_start", payload.planned_start, "::date");
-    if (payload.planned_end !== undefined) set("planned_end", payload.planned_end, "::date");
+    if (payload.planned_start !== undefined)
+      set("planned_start", payload.planned_start, "::date");
+    if (payload.planned_end !== undefined)
+      set("planned_end", payload.planned_end, "::date");
     if (payload.work_address !== undefined) {
-      const w = payload.work_address ? normalizeAddress(payload.work_address) : null;
+      const w = payload.work_address
+        ? normalizeAddress(payload.work_address)
+        : null;
       set("work_street", w?.street ?? null);
       set("work_house_number", w?.house_number ?? null);
       set("work_postcode", w?.postcode ?? null);
       set("work_city", w?.city ?? null);
       set("work_country", w?.country ?? null);
     }
-    if (payload.language !== undefined) set("language", payload.language, `::"Language"`);
-    if (payload.recipient_name !== undefined) set("recipient_name", clean(payload.recipient_name));
-    if (payload.recipient_email !== undefined) set("recipient_email", clean(payload.recipient_email)?.toLowerCase() ?? null);
-    if (payload.internal_notes !== undefined) set("internal_notes", clean(payload.internal_notes));
+    if (payload.language !== undefined)
+      set("language", payload.language, `::"Language"`);
+    if (payload.recipient_name !== undefined)
+      set("recipient_name", clean(payload.recipient_name));
+    if (payload.recipient_email !== undefined)
+      set(
+        "recipient_email",
+        clean(payload.recipient_email)?.toLowerCase() ?? null,
+      );
+    if (payload.internal_notes !== undefined)
+      set("internal_notes", clean(payload.internal_notes));
 
     updates.push("updated_at = CURRENT_TIMESTAMP");
-    await client.query(`UPDATE subcontract_assignments SET ${updates.join(", ")} WHERE id = $1::uuid`, values);
+    await client.query(
+      `UPDATE subcontract_assignments SET ${updates.join(", ")} WHERE id = $1::uuid`,
+      values,
+    );
 
     // A changed period on a sent assignment is something the subcontractor needs to know
-    if (light && (payload.planned_start !== undefined || payload.planned_end !== undefined)) {
-      await logAssignmentEvent(client, a.subcontractor_id, id, "ASSIGNMENT_RESCHEDULED", `Assignment ${a.number} rescheduled to ${start ?? "?"} - ${end ?? "?"}`, actorId);
+    if (
+      light &&
+      (payload.planned_start !== undefined || payload.planned_end !== undefined)
+    ) {
+      await logAssignmentEvent(
+        client,
+        a.subcontractor_id,
+        id,
+        "ASSIGNMENT_RESCHEDULED",
+        `Assignment ${a.number} rescheduled to ${start ?? "?"} - ${end ?? "?"}`,
+        actorId,
+      );
     }
-    await logAudit({ actor_id: actorId, action: "UPDATE", entity_type: "subcontract_assignment", entity_id: id, changes: { fields: Object.keys(payload) } }, client);
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "UPDATE",
+        entity_type: "subcontract_assignment",
+        entity_id: id,
+        changes: { fields: Object.keys(payload) },
+      },
+      client,
+    );
   });
 
   return readAssignment(id);
@@ -498,10 +648,25 @@ const deleteAssignment = async (id: string, actorId: string) => {
   await transaction(async (client) => {
     const a = await lockAssignment(client, id);
     if (a.status !== "DRAFT" || a.number) {
-      throw new ApiError(httpStatus.CONFLICT, "Only a draft that was never sent can be deleted. Cancel the assignment instead!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Only a draft that was never sent can be deleted. Cancel the assignment instead!",
+      );
     }
-    await client.query(`DELETE FROM subcontract_assignments WHERE id = $1::uuid`, [id]);
-    await logAudit({ actor_id: actorId, action: "DELETE", entity_type: "subcontract_assignment", entity_id: id, changes: { title: a.title } }, client);
+    await client.query(
+      `DELETE FROM subcontract_assignments WHERE id = $1::uuid`,
+      [id],
+    );
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "DELETE",
+        entity_type: "subcontract_assignment",
+        entity_id: id,
+        changes: { title: a.title },
+      },
+      client,
+    );
   });
 };
 
@@ -514,13 +679,20 @@ const pdfInput = (view: any, number: string) => ({
   title: view.title,
   subcontractor: {
     name: view.subcontractor.name,
-    contact_name: view.recipient_name && view.recipient_name !== view.subcontractor.name ? view.recipient_name : null,
+    contact_name:
+      view.recipient_name && view.recipient_name !== view.subcontractor.name
+        ? view.recipient_name
+        : null,
   },
   project: { number: view.project.number, title: view.project.title },
   address_lines: view.work_address
     ? [
-        [view.work_address.street, view.work_address.house_number].filter(Boolean).join(" "),
-        [view.work_address.postcode, view.work_address.city].filter(Boolean).join(" "),
+        [view.work_address.street, view.work_address.house_number]
+          .filter(Boolean)
+          .join(" "),
+        [view.work_address.postcode, view.work_address.city]
+          .filter(Boolean)
+          .join(" "),
       ].filter(Boolean)
     : [],
   planned_start: view.planned_start,
@@ -534,34 +706,57 @@ const pdfInput = (view: any, number: string) => ({
 // time (the scope or the dates may have changed). A repeated send is a reminder; sending after a
 // decline is a new offer, so the earlier answer is cleared. The email goes out after the state
 // is saved: if it fails the assignment stays Sent and can be sent again.
-const sendAssignment = async (id: string, emailOverride: string | undefined, actorId: string) => {
+const sendAssignment = async (
+  id: string,
+  emailOverride: string | undefined,
+  actorId: string,
+) => {
   assertUuid(id, "assignment id");
   const company = await SettingsService.getCompanySettings();
   const logo = await loadLogo(company.logo_url);
 
   // Check what we can before using up a document number
-  const peek = await query(`SELECT status, recipient_email, subcontractor_id FROM subcontract_assignments WHERE id = $1::uuid`, [id]);
+  const peek = await query(
+    `SELECT status, recipient_email, subcontractor_id FROM subcontract_assignments WHERE id = $1::uuid`,
+    [id],
+  );
   if (peek.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Assignment not found!");
   }
   if (!["DRAFT", "SENT", "DECLINED"].includes(peek.rows[0].status)) {
-    throw new ApiError(httpStatus.CONFLICT, "Only a draft, sent or declined assignment can be sent!");
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      "Only a draft, sent or declined assignment can be sent!",
+    );
   }
-  const sub = await query(`SELECT email FROM relations WHERE id = $1::uuid`, [peek.rows[0].subcontractor_id]);
-  const to = clean(emailOverride)?.toLowerCase() ?? peek.rows[0].recipient_email ?? sub.rows[0]?.email;
+  const sub = await query(`SELECT email FROM relations WHERE id = $1::uuid`, [
+    peek.rows[0].subcontractor_id,
+  ]);
+  const to =
+    clean(emailOverride)?.toLowerCase() ??
+    peek.rows[0].recipient_email ??
+    sub.rows[0]?.email;
   if (!to) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "There is no email address to send this to!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "There is no email address to send this to!",
+    );
   }
 
   await transaction(async (client) => {
     const a = await lockAssignment(client, id);
     if (!["DRAFT", "SENT", "DECLINED"].includes(a.status)) {
-      throw new ApiError(httpStatus.CONFLICT, "Only a draft, sent or declined assignment can be sent!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Only a draft, sent or declined assignment can be sent!",
+      );
     }
     await loadSupplier(client, a.subcontractor_id, true, "SUBCONTRACTOR");
     await loadProject(client, a.project_id);
 
-    const number = a.number ?? (await SettingsService.nextDocumentNumber("assignment", client));
+    const number =
+      a.number ??
+      (await SettingsService.nextDocumentNumber("assignment", client));
     await client.query(
       `
         UPDATE subcontract_assignments
@@ -574,33 +769,66 @@ const sendAssignment = async (id: string, emailOverride: string | undefined, act
     );
 
     const view = await readAssignment(id, client);
-    const pdf = await buildAssignmentPdf(pdfInput(view, number), company, toLanguage(view.language), { logo });
-    await client.query(`UPDATE subcontract_assignments SET pdf_data = $2 WHERE id = $1::uuid`, [id, pdf]);
+    const pdf = await buildAssignmentPdf(
+      pdfInput(view, number),
+      company,
+      toLanguage(view.language),
+      { logo },
+    );
+    await client.query(
+      `UPDATE subcontract_assignments SET pdf_data = $2 WHERE id = $1::uuid`,
+      [id, pdf],
+    );
 
     await logAssignmentEvent(
       client,
       a.subcontractor_id,
       id,
-      a.status === "DRAFT" ? "ASSIGNMENT_SENT" : a.status === "DECLINED" ? "ASSIGNMENT_RESENT" : "ASSIGNMENT_REMINDER",
-      a.status === "DRAFT" ? `Assignment ${number} sent (${formatMoney(view.agreed_price_excl_vat, "EN")} excl. VAT)` : `Assignment ${number} sent again`,
+      a.status === "DRAFT"
+        ? "ASSIGNMENT_SENT"
+        : a.status === "DECLINED"
+          ? "ASSIGNMENT_RESENT"
+          : "ASSIGNMENT_REMINDER",
+      a.status === "DRAFT"
+        ? `Assignment ${number} sent (${formatMoney(view.agreed_price_excl_vat, "EN")} excl. VAT)`
+        : `Assignment ${number} sent again`,
       actorId,
       { metadata: { project_id: a.project_id } },
     );
     // The subcontractor now has a chat channel with the office on this project
     await ensureChannels(a.project_id, client);
     await logAudit(
-      { actor_id: actorId, action: "STATUS_CHANGE", entity_type: "subcontract_assignment", entity_id: id, changes: { from: a.status, to: "SENT", number } },
+      {
+        actor_id: actorId,
+        action: "STATUS_CHANGE",
+        entity_type: "subcontract_assignment",
+        entity_id: id,
+        changes: { from: a.status, to: "SENT", number },
+      },
       client,
     );
   });
 
   // The subcontractor's chat channel appears in the lists of the people who may see it, live
-  await announceProject((await query(`SELECT project_id FROM subcontract_assignments WHERE id = $1::uuid`, [id])).rows[0]?.project_id);
+  await announceProject(
+    (
+      await query(
+        `SELECT project_id FROM subcontract_assignments WHERE id = $1::uuid`,
+        [id],
+      )
+    ).rows[0]?.project_id,
+  );
 
   const view = await readAssignment(id);
   const language: TLanguage = toLanguage(view.language);
-  const pdf = (await query(`SELECT pdf_data FROM subcontract_assignments WHERE id = $1::uuid`, [id])).rows[0].pdf_data as Buffer;
-  const planned = (day: string | null) => (day ? formatDate(`${day}T12:00:00Z`, language) : "-");
+  const pdf = (
+    await query(
+      `SELECT pdf_data FROM subcontract_assignments WHERE id = $1::uuid`,
+      [id],
+    )
+  ).rows[0].pdf_data as Buffer;
+  const planned = (day: string | null) =>
+    day ? formatDate(`${day}T12:00:00Z`, language) : "-";
 
   let delivery: { sent: boolean; to?: string; error?: string };
   try {
@@ -617,11 +845,20 @@ const sendAssignment = async (id: string, emailOverride: string | undefined, act
         price: formatMoney(view.agreed_price_excl_vat, language),
         link: portalUrl(id),
       },
-      attachments: [{ filename: `${view.number}.pdf`, content: pdf, contentType: "application/pdf" }],
+      attachments: [
+        {
+          filename: `${view.number}.pdf`,
+          content: pdf,
+          contentType: "application/pdf",
+        },
+      ],
       related: { type: "subcontract_assignment", id },
       sentBy: actorId,
     });
-    await query(`UPDATE subcontract_assignments SET sent_to = $2 WHERE id = $1::uuid`, [id, to]);
+    await query(
+      `UPDATE subcontract_assignments SET sent_to = $2 WHERE id = $1::uuid`,
+      [id, to],
+    );
     delivery = { sent: true, to };
   } catch (error: any) {
     delivery = { sent: false, error: error?.message ?? "Sending failed" };
@@ -632,18 +869,27 @@ const sendAssignment = async (id: string, emailOverride: string | undefined, act
 
 const getPdf = async (id: string) => {
   assertUuid(id, "assignment id");
-  const found = await query(`SELECT id, number, pdf_data FROM subcontract_assignments WHERE id = $1::uuid`, [id]);
+  const found = await query(
+    `SELECT id, number, pdf_data FROM subcontract_assignments WHERE id = $1::uuid`,
+    [id],
+  );
   if (found.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Assignment not found!");
   }
   const row = found.rows[0];
-  if (row.pdf_data) return { pdf: row.pdf_data as Buffer, filename: `${row.number}.pdf` };
+  if (row.pdf_data)
+    return { pdf: row.pdf_data as Buffer, filename: `${row.number}.pdf` };
 
   // A draft gets a preview (not stored)
   const company = await SettingsService.getCompanySettings();
   const logo = await loadLogo(company.logo_url);
   const view = await readAssignment(id);
-  const pdf = await buildAssignmentPdf(pdfInput(view, "DRAFT"), company, toLanguage(view.language), { logo });
+  const pdf = await buildAssignmentPdf(
+    pdfInput(view, "DRAFT"),
+    company,
+    toLanguage(view.language),
+    { logo },
+  );
   return { pdf, filename: "work-instruction-draft.pdf" };
 };
 
@@ -651,11 +897,18 @@ const getPdf = async (id: string) => {
 // The subcontractor's answer, progress and completion (FR-SUB-03, FR-SUB-04)
 // ---------------------------------------------------------------------------
 
-const respondAssignment = async (id: string, input: IRespondAssignment, actorId: string | null) => {
+const respondAssignment = async (
+  id: string,
+  input: IRespondAssignment,
+  actorId: string | null,
+) => {
   await transaction(async (client) => {
     const a = await lockAssignment(client, id);
     if (a.status !== "SENT") {
-      throw new ApiError(httpStatus.CONFLICT, "Only an assignment that was sent and not answered yet can be confirmed or declined!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Only an assignment that was sent and not answered yet can be confirmed or declined!",
+      );
     }
     const confirm = input.response === "CONFIRM";
     await client.query(
@@ -682,10 +935,27 @@ const respondAssignment = async (id: string, input: IRespondAssignment, actorId:
       confirm ? "ASSIGNMENT_CONFIRMED" : "ASSIGNMENT_DECLINED",
       `Assignment ${a.number} ${confirm ? "confirmed" : "declined"} by the subcontractor (${input.via ?? "OTHER"})`,
       actorId,
-      { description: clean(input.comment), metadata: confirm ? {} : { proposed_start: input.proposed_start ?? null, proposed_end: input.proposed_end ?? null } },
+      {
+        description: clean(input.comment),
+        metadata: confirm
+          ? {}
+          : {
+              proposed_start: input.proposed_start ?? null,
+              proposed_end: input.proposed_end ?? null,
+            },
+      },
     );
     await logAudit(
-      { actor_id: actorId, action: "STATUS_CHANGE", entity_type: "subcontract_assignment", entity_id: id, changes: { to: confirm ? "CONFIRMED" : "DECLINED", via: input.via ?? "OTHER" } },
+      {
+        actor_id: actorId,
+        action: "STATUS_CHANGE",
+        entity_type: "subcontract_assignment",
+        entity_id: id,
+        changes: {
+          to: confirm ? "CONFIRMED" : "DECLINED",
+          via: input.via ?? "OTHER",
+        },
+      },
       client,
     );
   });
@@ -701,42 +971,85 @@ const respondAssignment = async (id: string, input: IRespondAssignment, actorId:
   return answered;
 };
 
-const reportProgress = async (id: string, input: IProgressInput, actorId: string | null) => {
+const reportProgress = async (
+  id: string,
+  input: IProgressInput,
+  actorId: string | null,
+) => {
   await transaction(async (client) => {
     const a = await lockAssignment(client, id);
     if (a.status !== "CONFIRMED") {
-      throw new ApiError(httpStatus.CONFLICT, "Progress can only be reported on a confirmed assignment!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Progress can only be reported on a confirmed assignment!",
+      );
     }
-    await client.query(`INSERT INTO subcontract_progress (assignment_id, percent, note, reported_by) VALUES ($1::uuid, $2, $3, $4::uuid)`, [
+    await client.query(
+      `INSERT INTO subcontract_progress (assignment_id, percent, note, reported_by) VALUES ($1::uuid, $2, $3, $4::uuid)`,
+      [id, input.percent, clean(input.note), actorId],
+    );
+    await client.query(
+      `UPDATE subcontract_assignments SET progress_percent = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid`,
+      [id, input.percent],
+    );
+    await logAssignmentEvent(
+      client,
+      a.subcontractor_id,
       id,
-      input.percent,
-      clean(input.note),
+      "ASSIGNMENT_PROGRESS",
+      `Assignment ${a.number}: ${input.percent}% done`,
       actorId,
-    ]);
-    await client.query(`UPDATE subcontract_assignments SET progress_percent = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid`, [id, input.percent]);
-    await logAssignmentEvent(client, a.subcontractor_id, id, "ASSIGNMENT_PROGRESS", `Assignment ${a.number}: ${input.percent}% done`, actorId, {
-      description: clean(input.note),
-    });
+      {
+        description: clean(input.note),
+      },
+    );
   });
   return readAssignment(id);
 };
 
 // Confirmed -> Completed. If an approved invoice is already there, it is Invoiced straight away.
-const completeAssignment = async (id: string, input: ICompleteAssignment, actorId: string | null) => {
+const completeAssignment = async (
+  id: string,
+  input: ICompleteAssignment,
+  actorId: string | null,
+) => {
   await transaction(async (client) => {
     const a = await lockAssignment(client, id);
     if (a.status !== "CONFIRMED") {
-      throw new ApiError(httpStatus.CONFLICT, "Only a confirmed assignment can be completed!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Only a confirmed assignment can be completed!",
+      );
     }
     await client.query(
       `UPDATE subcontract_assignments SET status = 'COMPLETED', progress_percent = 100, completed_at = CURRENT_TIMESTAMP, completed_note = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid`,
       [id, clean(input.note)],
     );
     if (a.progress_percent !== 100) {
-      await client.query(`INSERT INTO subcontract_progress (assignment_id, percent, note, reported_by) VALUES ($1::uuid, 100, $2, $3::uuid)`, [id, clean(input.note), actorId]);
+      await client.query(
+        `INSERT INTO subcontract_progress (assignment_id, percent, note, reported_by) VALUES ($1::uuid, 100, $2, $3::uuid)`,
+        [id, clean(input.note), actorId],
+      );
     }
-    await logAssignmentEvent(client, a.subcontractor_id, id, "ASSIGNMENT_COMPLETED", `Assignment ${a.number} completed`, actorId, { description: clean(input.note) });
-    await logAudit({ actor_id: actorId, action: "STATUS_CHANGE", entity_type: "subcontract_assignment", entity_id: id, changes: { to: "COMPLETED" } }, client);
+    await logAssignmentEvent(
+      client,
+      a.subcontractor_id,
+      id,
+      "ASSIGNMENT_COMPLETED",
+      `Assignment ${a.number} completed`,
+      actorId,
+      { description: clean(input.note) },
+    );
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "STATUS_CHANGE",
+        entity_type: "subcontract_assignment",
+        entity_id: id,
+        changes: { to: "COMPLETED" },
+      },
+      client,
+    );
     await syncAssignmentInvoiced(client, id, actorId);
   });
   return readAssignment(id);
@@ -744,41 +1057,106 @@ const completeAssignment = async (id: string, input: ICompleteAssignment, actorI
 
 // Completed -> Confirmed again (work was not finished after all). Not once it is Invoiced:
 // unapprove or void the invoices first.
-const reopenAssignment = async (id: string, reason: string | null | undefined, actorId: string) => {
+const reopenAssignment = async (
+  id: string,
+  reason: string | null | undefined,
+  actorId: string,
+) => {
   await transaction(async (client) => {
     const a = await lockAssignment(client, id);
     if (a.status === "INVOICED") {
-      throw new ApiError(httpStatus.CONFLICT, "This assignment has approved invoices. Unapprove or void them before reopening!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "This assignment has approved invoices. Unapprove or void them before reopening!",
+      );
     }
     if (a.status !== "COMPLETED") {
-      throw new ApiError(httpStatus.CONFLICT, "Only a completed assignment can be reopened!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Only a completed assignment can be reopened!",
+      );
     }
-    await client.query(`UPDATE subcontract_assignments SET status = 'CONFIRMED', completed_at = NULL, completed_note = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid`, [id]);
-    await logAssignmentEvent(client, a.subcontractor_id, id, "ASSIGNMENT_REOPENED", `Assignment ${a.number} reopened`, actorId, { description: clean(reason) });
-    await logAudit({ actor_id: actorId, action: "STATUS_CHANGE", entity_type: "subcontract_assignment", entity_id: id, changes: { to: "CONFIRMED", reopened: true } }, client);
+    await client.query(
+      `UPDATE subcontract_assignments SET status = 'CONFIRMED', completed_at = NULL, completed_note = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid`,
+      [id],
+    );
+    await logAssignmentEvent(
+      client,
+      a.subcontractor_id,
+      id,
+      "ASSIGNMENT_REOPENED",
+      `Assignment ${a.number} reopened`,
+      actorId,
+      { description: clean(reason) },
+    );
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "STATUS_CHANGE",
+        entity_type: "subcontract_assignment",
+        entity_id: id,
+        changes: { to: "CONFIRMED", reopened: true },
+      },
+      client,
+    );
   });
   return readAssignment(id);
 };
 
-const cancelAssignment = async (id: string, reason: string, actorId: string) => {
+const cancelAssignment = async (
+  id: string,
+  reason: string,
+  actorId: string,
+) => {
   await transaction(async (client) => {
     const a = await lockAssignment(client, id);
     if (a.status === "DRAFT") {
-      throw new ApiError(httpStatus.CONFLICT, "A draft is deleted, not cancelled!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "A draft is deleted, not cancelled!",
+      );
     }
     if (!["SENT", "CONFIRMED", "DECLINED"].includes(a.status)) {
-      throw new ApiError(httpStatus.CONFLICT, a.status === "CANCELLED" ? "This assignment has already been cancelled!" : "A completed assignment cannot be cancelled. Reopen it first!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        a.status === "CANCELLED"
+          ? "This assignment has already been cancelled!"
+          : "A completed assignment cannot be cancelled. Reopen it first!",
+      );
     }
-    const live = await client.query(`SELECT COUNT(*)::int AS n FROM supplier_invoices WHERE subcontract_assignment_id = $1::uuid AND status <> 'VOID'`, [id]);
+    const live = await client.query(
+      `SELECT COUNT(*)::int AS n FROM supplier_invoices WHERE subcontract_assignment_id = $1::uuid AND status <> 'VOID'`,
+      [id],
+    );
     if (live.rows[0].n > 0) {
-      throw new ApiError(httpStatus.CONFLICT, "This assignment has invoices. Void them before cancelling!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "This assignment has invoices. Void them before cancelling!",
+      );
     }
     await client.query(
       `UPDATE subcontract_assignments SET status = 'CANCELLED', cancelled_at = CURRENT_TIMESTAMP, cancel_reason = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid`,
       [id, reason.trim()],
     );
-    await logAssignmentEvent(client, a.subcontractor_id, id, "ASSIGNMENT_CANCELLED", `Assignment ${a.number} cancelled`, actorId, { description: reason.trim() });
-    await logAudit({ actor_id: actorId, action: "STATUS_CHANGE", entity_type: "subcontract_assignment", entity_id: id, changes: { to: "CANCELLED", reason: reason.trim() } }, client);
+    await logAssignmentEvent(
+      client,
+      a.subcontractor_id,
+      id,
+      "ASSIGNMENT_CANCELLED",
+      `Assignment ${a.number} cancelled`,
+      actorId,
+      { description: reason.trim() },
+    );
+    await logAudit(
+      {
+        actor_id: actorId,
+        action: "STATUS_CHANGE",
+        entity_type: "subcontract_assignment",
+        entity_id: id,
+        changes: { to: "CANCELLED", reason: reason.trim() },
+      },
+      client,
+    );
   });
   return readAssignment(id);
 };
@@ -790,12 +1168,19 @@ const cancelAssignment = async (id: string, reason: string, actorId: string) => 
 
 const recordInvoice = async (id: string, input: any, actor: IActor) => {
   assertUuid(id, "assignment id");
-  const found = await query(`SELECT subcontractor_id FROM subcontract_assignments WHERE id = $1::uuid`, [id]);
+  const found = await query(
+    `SELECT subcontractor_id FROM subcontract_assignments WHERE id = $1::uuid`,
+    [id],
+  );
   if (found.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Assignment not found!");
   }
   return SupplierInvoiceService.createSupplierInvoice(
-    { ...input, supplier_id: found.rows[0].subcontractor_id, subcontract_assignment_id: id },
+    {
+      ...input,
+      supplier_id: found.rows[0].subcontractor_id,
+      subcontract_assignment_id: id,
+    },
     actor,
   );
 };
@@ -804,21 +1189,35 @@ const recordInvoice = async (id: string, input: any, actor: IActor) => {
 // Documents for the subcontractor (drawings, specifications, photos)
 // ---------------------------------------------------------------------------
 
-const addFiles = async (id: string, files: any[], fields: Record<string, any>, actorId: string | null) => {
+const addFiles = async (
+  id: string,
+  files: any[],
+  fields: Record<string, any>,
+  actorId: string | null,
+) => {
   assertUuid(id, "assignment id");
-  const found = await query(`SELECT project_id, subcontractor_id, number, status FROM subcontract_assignments WHERE id = $1::uuid`, [id]);
+  const found = await query(
+    `SELECT project_id, subcontractor_id, number, status FROM subcontract_assignments WHERE id = $1::uuid`,
+    [id],
+  );
   if (found.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Assignment not found!");
   }
   const a = found.rows[0];
   if (a.status === "CANCELLED") {
-    throw new ApiError(httpStatus.CONFLICT, "A cancelled assignment cannot get new files!");
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      "A cancelled assignment cannot get new files!",
+    );
   }
   // Shared with the subcontractor unless said otherwise
   const saved = await ProjectService.addFiles(
     a.project_id,
     files,
-    { ...fields, share_with_subcontractor: fields.share_with_subcontractor ?? true },
+    {
+      ...fields,
+      share_with_subcontractor: fields.share_with_subcontractor ?? true,
+    },
     actorId,
     { assignmentId: id, defaultFolder: "GENERAL" },
   );
@@ -852,12 +1251,17 @@ const deleteFile = async (id: string, fileId: string, actorId: string) => {
 
 const getHistory = async (id: string, params: Record<string, any>) => {
   assertUuid(id, "assignment id");
-  const exists = await query(`SELECT 1 FROM subcontract_assignments WHERE id = $1::uuid`, [id]);
+  const exists = await query(
+    `SELECT 1 FROM subcontract_assignments WHERE id = $1::uuid`,
+    [id],
+  );
   if (exists.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Assignment not found!");
   }
 
-  const { page, limit, skip } = paginationHelper.calculatePagination(params as any);
+  const { page, limit, skip } = paginationHelper.calculatePagination(
+    params as any,
+  );
   const scope = `t.entity_type = 'subcontract_assignment' AND t.entity_id = $1::uuid`;
   const [result, count] = await Promise.all([
     query(
@@ -869,13 +1273,22 @@ const getHistory = async (id: string, params: Record<string, any>) => {
       `,
       [id, limit, skip],
     ),
-    query(`SELECT COUNT(*) AS total FROM relation_timeline t WHERE ${scope}`, [id]),
+    query(`SELECT COUNT(*) AS total FROM relation_timeline t WHERE ${scope}`, [
+      id,
+    ]),
   ]);
   const total = parseInt(count.rows[0].total);
   const totalPage = Math.ceil(total / limit);
   return {
     data: result.rows,
-    meta: { page, limit, total, totalPage, hasNextPage: page < totalPage, hasPrevPage: page > 1 },
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage,
+      hasNextPage: page < totalPage,
+      hasPrevPage: page > 1,
+    },
   };
 };
 
