@@ -9,7 +9,9 @@ import { assertDailyLimit } from "./hours.limits";
 import { pickRate } from "./hours.rates.service";
 // Lazy: the work order module imports hours code too
 const refreshWorkOrderPdfs = async (ids: string[]) =>
-  (await import("../workorder/workorder.service")).WorkOrderService.refreshPdfForHours(ids);
+  (
+    await import("../workorder/workorder.service")
+  ).WorkOrderService.refreshPdfForHours(ids);
 import {
   IActor,
   IApprove,
@@ -37,7 +39,11 @@ const MAX_RANGE_DAYS = 93;
 const MAX_EXPORT_DAYS = 366;
 
 const clean = (value: any) =>
-  typeof value === "string" ? (value.trim() === "" ? null : value.trim()) : (value ?? null);
+  typeof value === "string"
+    ? value.trim() === ""
+      ? null
+      : value.trim()
+    : (value ?? null);
 
 const asList = (value: any): string[] =>
   String(Array.isArray(value) ? value.join(",") : value)
@@ -51,7 +57,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 // Calendar helpers (weeks run Monday to Sunday, in Amsterdam time)
 // ---------------------------------------------------------------------------
 
-const dayOfWeek = (day: string) => (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+const dayOfWeek = (day: string) =>
+  (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
 const weekStartOf = (day: string) => addDays(day, -dayOfWeek(day));
 const isoWeek = (monday: string) => {
   const thursday = new Date(`${addDays(monday, 3)}T12:00:00Z`);
@@ -62,12 +69,19 @@ const isoWeek = (monday: string) => {
   };
 };
 const daysBetween = (from: string, to: string) =>
-  Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${from}T12:00:00Z`).getTime()) / 86_400_000);
+  Math.round(
+    (new Date(`${to}T12:00:00Z`).getTime() -
+      new Date(`${from}T12:00:00Z`).getTime()) /
+      86_400_000,
+  );
 
 const assertDay = (value: any, label: string) => {
   const day = String(value);
   if (!isValidDay(day)) {
-    throw new ApiError(httpStatus.BAD_REQUEST, `${label} must be a date like 2026-11-30!`);
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      `${label} must be a date like 2026-11-30!`,
+    );
   }
   return day;
 };
@@ -107,7 +121,10 @@ const entryColumns = (staff: boolean) => `
 `;
 
 const getEntryView = async (id: string, actor: IActor) => {
-  const result = await query(`SELECT ${entryColumns(isStaff(actor))} ${entryFrom} WHERE t.id = $1::uuid`, [id]);
+  const result = await query(
+    `SELECT ${entryColumns(isStaff(actor))} ${entryFrom} WHERE t.id = $1::uuid`,
+    [id],
+  );
   if (result.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Hour entry not found!");
   }
@@ -116,7 +133,8 @@ const getEntryView = async (id: string, actor: IActor) => {
 
 // The office's list with filters and totals
 const getAllEntries = async (params: Record<string, any>, actorId: string) => {
-  const { page, limit, skip, sortBy, sortOrder } = paginationHelper.calculatePagination(params as any);
+  const { page, limit, skip, sortBy, sortOrder } =
+    paginationHelper.calculatePagination(params as any);
 
   const sortable: Record<string, string> = {
     work_date: "t.work_date",
@@ -132,8 +150,11 @@ const getAllEntries = async (params: Record<string, any>, actorId: string) => {
   const values: any[] = [];
   let n = 1;
 
-  if (params.searchTerm) {
-    const term = String(Array.isArray(params.searchTerm) ? params.searchTerm[0] : params.searchTerm)
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    const term = String(
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
+    )
       .trim()
       .replace(/[\\%_]/g, "\\$&");
     conditions.push(
@@ -144,7 +165,8 @@ const getAllEntries = async (params: Record<string, any>, actorId: string) => {
   }
 
   if (params.user_id) {
-    const id = String(params.user_id) === "me" ? actorId : String(params.user_id);
+    const id =
+      String(params.user_id) === "me" ? actorId : String(params.user_id);
     assertUuid(id, "user id");
     conditions.push(`t.user_id = $${n++}::uuid`);
     values.push(id);
@@ -162,28 +184,42 @@ const getAllEntries = async (params: Record<string, any>, actorId: string) => {
 
   if (params.status) {
     const statuses = asList(params.status).map((s) => s.toUpperCase());
-    if (statuses.some((s) => !(entryStatuses as readonly string[]).includes(s))) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "Status should be SUBMITTED, APPROVED or REJECTED!");
+    if (
+      statuses.some((s) => !(entryStatuses as readonly string[]).includes(s))
+    ) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Status should be SUBMITTED, APPROVED or REJECTED!",
+      );
     }
-    conditions.push(`t.status = ANY($${n++}::text[])`);
+    conditions.push(`t.status = ANY($${n++}::"TimeEntryStatus"[])`);
     values.push(statuses);
   }
   if (params.type) {
     const types = asList(params.type).map((s) => s.toUpperCase());
     if (types.some((s) => !(entryTypes as readonly string[]).includes(s))) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "Type should be WORK, TRAVEL, INSPECTION or INTERNAL!");
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Type should be WORK, TRAVEL, INSPECTION or INTERNAL!",
+      );
     }
-    conditions.push(`t.entry_type = ANY($${n++}::text[])`);
+    conditions.push(`t.entry_type = ANY($${n++}::"TimeEntryType"[])`);
     values.push(types);
   }
   if (params.billable !== undefined && params.billable !== "") {
     if (!["true", "false"].includes(String(params.billable))) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "billable must be true or false!");
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "billable must be true or false!",
+      );
     }
     conditions.push(`t.is_billable = $${n++}::boolean`);
     values.push(String(params.billable) === "true");
   }
-  for (const [param, operator] of [["from", ">="], ["to", "<="]] as const) {
+  for (const [param, operator] of [
+    ["from", ">="],
+    ["to", "<="],
+  ] as const) {
     if (params[param]) {
       conditions.push(`t.work_date ${operator} $${n++}::date`);
       values.push(assertDay(params[param], param));
@@ -229,20 +265,37 @@ const getAllEntries = async (params: Record<string, any>, actorId: string) => {
       approved_hours: round2(t.approved_minutes / 60),
       submitted_hours: round2(t.submitted_minutes / 60),
     },
-    meta: { page, limit, total, totalPage, hasNextPage: page < totalPage, hasPrevPage: page > 1 },
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage,
+      hasNextPage: page < totalPage,
+      hasPrevPage: page > 1,
+    },
   };
 };
 
 // An employee's own hours in a period (the current week by default)
 const getMyEntries = async (userId: string, params: Record<string, any>) => {
   const today = amsterdamToday();
-  const from = params.from ? assertDay(params.from, "from") : weekStartOf(today);
-  const to = params.to ? assertDay(params.to, "to") : addDays(weekStartOf(from), 6);
+  const from = params.from
+    ? assertDay(params.from, "from")
+    : weekStartOf(today);
+  const to = params.to
+    ? assertDay(params.to, "to")
+    : addDays(weekStartOf(from), 6);
   if (to < from) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "The end of the period cannot be before its start!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "The end of the period cannot be before its start!",
+    );
   }
   if (daysBetween(from, to) + 1 > MAX_RANGE_DAYS) {
-    throw new ApiError(httpStatus.BAD_REQUEST, `A period can be at most ${MAX_RANGE_DAYS} days!`);
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      `A period can be at most ${MAX_RANGE_DAYS} days!`,
+    );
   }
 
   const result = await query(
@@ -258,7 +311,11 @@ const getMyEntries = async (userId: string, params: Record<string, any>) => {
   const days = new Map<string, number>();
   let total = 0;
   let billable = 0;
-  const byStatus: Record<string, number> = { SUBMITTED: 0, APPROVED: 0, REJECTED: 0 };
+  const byStatus: Record<string, number> = {
+    SUBMITTED: 0,
+    APPROVED: 0,
+    REJECTED: 0,
+  };
   for (const e of result.rows) {
     days.set(e.work_date, (days.get(e.work_date) ?? 0) + e.minutes);
     total += e.minutes;
@@ -279,7 +336,11 @@ const getMyEntries = async (userId: string, params: Record<string, any>) => {
         approved_hours: round2(byStatus.APPROVED / 60),
         rejected_hours: round2(byStatus.REJECTED / 60),
       },
-      days: [...days.entries()].map(([date, minutes]) => ({ date, minutes, hours: round2(minutes / 60) })),
+      days: [...days.entries()].map(([date, minutes]) => ({
+        date,
+        minutes,
+        hours: round2(minutes / 60),
+      })),
     },
   };
 };
@@ -296,7 +357,10 @@ const assertEmployee = async (userId: string, client?: any) => {
     [userId, employeeRoles],
   );
   if (found.rows.length === 0) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "Hours can only be registered for an active employee!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "Hours can only be registered for an active employee!",
+    );
   }
 };
 
@@ -305,10 +369,17 @@ const resolveTarget = async (
   client: any,
   actor: IActor,
   userId: string,
-  target: { project_id?: string | null; work_order_id?: string | null; entry_type: string },
+  target: {
+    project_id?: string | null;
+    work_order_id?: string | null;
+    entry_type: string;
+  },
 ) => {
   if (target.entry_type === "INTERNAL") {
-    return { projectId: null as string | null, workOrderId: null as string | null };
+    return {
+      projectId: null as string | null,
+      workOrderId: null as string | null,
+    };
   }
 
   let projectId = target.project_id ?? null;
@@ -316,12 +387,18 @@ const resolveTarget = async (
 
   if (workOrderId) {
     assertUuid(workOrderId, "work order id");
-    const wo = await client.query(`SELECT id, project_id, status FROM work_orders WHERE id = $1::uuid`, [workOrderId]);
+    const wo = await client.query(
+      `SELECT id, project_id, status FROM work_orders WHERE id = $1::uuid`,
+      [workOrderId],
+    );
     if (wo.rows.length === 0) {
       throw new ApiError(httpStatus.NOT_FOUND, "Work order not found!");
     }
     if (projectId && projectId !== wo.rows[0].project_id) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "This work order belongs to another project!");
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "This work order belongs to another project!",
+      );
     }
     projectId = wo.rows[0].project_id;
     if (!isStaff(actor)) {
@@ -333,13 +410,22 @@ const resolveTarget = async (
         throw new ApiError(httpStatus.NOT_FOUND, "Work order not found!");
       }
     }
-    if (wo.rows[0].status === "CHECKED" || (!isStaff(actor) && wo.rows[0].status === "COMPLETED")) {
-      throw new ApiError(httpStatus.CONFLICT, "This work order is completed. Ask the office to register hours!");
+    if (
+      wo.rows[0].status === "CHECKED" ||
+      (!isStaff(actor) && wo.rows[0].status === "COMPLETED")
+    ) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "This work order is completed. Ask the office to register hours!",
+      );
     }
   }
 
   assertUuid(projectId as string, "project id");
-  const project = await client.query(`SELECT id, closed_at FROM projects WHERE id = $1::uuid`, [projectId]);
+  const project = await client.query(
+    `SELECT id, closed_at FROM projects WHERE id = $1::uuid`,
+    [projectId],
+  );
   if (project.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Project not found!");
   }
@@ -359,7 +445,10 @@ const resolveTarget = async (
       throw new ApiError(httpStatus.NOT_FOUND, "Project not found!");
     }
     if (project.rows[0].closed_at) {
-      throw new ApiError(httpStatus.CONFLICT, "This project is closed. Ask the office to register hours!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "This project is closed. Ask the office to register hours!",
+      );
     }
   }
 
@@ -369,7 +458,10 @@ const resolveTarget = async (
 const assertWorkDate = (actor: IActor, workDate: string) => {
   const today = amsterdamToday();
   if (workDate > today) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "Hours cannot be registered for a future date!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "Hours cannot be registered for a future date!",
+    );
   }
   if (!isStaff(actor) && workDate < addDays(today, -CREW_BACKDATE_DAYS)) {
     throw new ApiError(
@@ -382,14 +474,26 @@ const assertWorkDate = (actor: IActor, workDate: string) => {
 // The minutes of a start and an end time
 const minutesBetween = (startedAt: Date, endedAt: Date) => {
   if (!(endedAt.getTime() > startedAt.getTime())) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "The end must be after the start!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "The end must be after the start!",
+    );
   }
   if (endedAt.getTime() > Date.now() + 60_000) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "The end cannot be in the future!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "The end cannot be in the future!",
+    );
   }
-  const minutes = Math.max(1, Math.round((endedAt.getTime() - startedAt.getTime()) / 60_000));
+  const minutes = Math.max(
+    1,
+    Math.round((endedAt.getTime() - startedAt.getTime()) / 60_000),
+  );
   if (minutes > 1440) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "An entry can be at most 24 hours. Split it over days!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "An entry can be at most 24 hours. Split it over days!",
+    );
   }
   return minutes;
 };
@@ -443,7 +547,10 @@ const createEntry = async (input: ICreateEntry, actor: IActor) => {
   const userId = input.user_id ?? actor.id;
   if (userId !== actor.id) {
     if (!isStaff(actor)) {
-      throw new ApiError(httpStatus.FORBIDDEN, "You can only register your own hours!");
+      throw new ApiError(
+        httpStatus.FORBIDDEN,
+        "You can only register your own hours!",
+      );
     }
   }
 
@@ -458,7 +565,10 @@ const createEntry = async (input: ICreateEntry, actor: IActor) => {
     minutes = minutesBetween(startedAt, endedAt);
     workDate = amsterdamToday(startedAt);
     if (input.work_date && input.work_date !== workDate) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "The date does not match the start time!");
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "The date does not match the start time!",
+      );
     }
   } else {
     minutes = input.minutes as number;
@@ -470,10 +580,10 @@ const createEntry = async (input: ICreateEntry, actor: IActor) => {
     if (userId !== actor.id) await assertEmployee(userId, client);
 
     if (input.client_id) {
-      const seen = await client.query(`SELECT id FROM time_entries WHERE user_id = $1::uuid AND client_id = $2::uuid`, [
-        userId,
-        input.client_id,
-      ]);
+      const seen = await client.query(
+        `SELECT id FROM time_entries WHERE user_id = $1::uuid AND client_id = $2::uuid`,
+        [userId, input.client_id],
+      );
       if (seen.rows.length > 0) return seen.rows[0].id as string;
     }
 
@@ -491,7 +601,8 @@ const createEntry = async (input: ICreateEntry, actor: IActor) => {
       minutes,
       entryType,
       // Internal time is never billed to a customer
-      isBillable: entryType === "INTERNAL" ? false : input.is_billable !== false,
+      isBillable:
+        entryType === "INTERNAL" ? false : input.is_billable !== false,
       note: clean(input.note),
       clientId: input.client_id ?? null,
       startedAt,
@@ -526,33 +637,55 @@ const lockEditable = async (client: any, id: string, actor: IActor) => {
   }
 
   if (entry.invoice_id) {
-    throw new ApiError(httpStatus.CONFLICT, "This hour entry is on an invoice and can no longer be changed!");
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      "This hour entry is on an invoice and can no longer be changed!",
+    );
   }
   if (entry.status === "APPROVED") {
-    throw new ApiError(httpStatus.CONFLICT, "This hour entry has been approved. Unapprove it first!");
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      "This hour entry has been approved. Unapprove it first!",
+    );
   }
 
   // A work order that is completed or checked keeps its hours, like on the work order itself
   if (entry.work_order_id) {
-    const wo = await client.query(`SELECT status FROM work_orders WHERE id = $1::uuid`, [entry.work_order_id]);
+    const wo = await client.query(
+      `SELECT status FROM work_orders WHERE id = $1::uuid`,
+      [entry.work_order_id],
+    );
     const status = wo.rows[0]?.status;
     if (status === "CHECKED" || (!isStaff(actor) && status === "COMPLETED")) {
-      throw new ApiError(httpStatus.CONFLICT, "The work order is completed. Ask the office to correct the hours!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "The work order is completed. Ask the office to correct the hours!",
+      );
     }
   }
   return entry;
 };
 
-const updateEntry = async (id: string, payload: IUpdateEntry, actor: IActor) => {
+const updateEntry = async (
+  id: string,
+  payload: IUpdateEntry,
+  actor: IActor,
+) => {
   await transaction(async (client) => {
     const entry = await lockEditable(client, id, actor);
 
     const entryType = payload.entry_type ?? entry.entry_type;
     if ((entryType === "INTERNAL") !== (entry.entry_type === "INTERNAL")) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "Internal time and project hours cannot be switched. Delete it and add a new entry!");
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Internal time and project hours cannot be switched. Delete it and add a new entry!",
+      );
     }
     if (entryType === "INTERNAL" && payload.is_billable === true) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "Internal time cannot be billable!");
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Internal time cannot be billable!",
+      );
     }
 
     const workDate = payload.work_date ?? entry.work_date;
@@ -564,14 +697,17 @@ const updateEntry = async (id: string, payload: IUpdateEntry, actor: IActor) => 
     if (payload.work_date !== undefined) data.work_date = payload.work_date;
     if (payload.minutes !== undefined) data.minutes = payload.minutes;
     if (payload.entry_type !== undefined) data.entry_type = payload.entry_type;
-    if (payload.is_billable !== undefined) data.is_billable = payload.is_billable;
+    if (payload.is_billable !== undefined)
+      data.is_billable = payload.is_billable;
     if (payload.note !== undefined) data.note = clean(payload.note);
 
     const updates: string[] = [];
     const values: any[] = [];
     let n = 1;
     for (const [field, value] of Object.entries(data)) {
-      updates.push(`${field} = $${n++}${field === "work_date" ? "::date" : ""}`);
+      updates.push(
+        `${field} = $${n++}${field === "work_date" ? "::date" : ""}`,
+      );
       values.push(value);
     }
     // A corrected duration no longer matches the recorded start and end
@@ -579,13 +715,26 @@ const updateEntry = async (id: string, payload: IUpdateEntry, actor: IActor) => 
       updates.push(`started_at = NULL`, `ended_at = NULL`);
     }
     // A corrected, rejected entry goes back for review
-    updates.push(`status = 'SUBMITTED'`, `reject_reason = NULL`, `updated_at = CURRENT_TIMESTAMP`);
+    updates.push(
+      `status = 'SUBMITTED'`,
+      `reject_reason = NULL`,
+      `updated_at = CURRENT_TIMESTAMP`,
+    );
     values.push(id);
-    await client.query(`UPDATE time_entries SET ${updates.join(", ")} WHERE id = $${n}::uuid`, values);
+    await client.query(
+      `UPDATE time_entries SET ${updates.join(", ")} WHERE id = $${n}::uuid`,
+      values,
+    );
 
     if (isStaff(actor)) {
       await logAudit(
-        { actor_id: actor.id, action: "UPDATE", entity_type: "time_entry", entity_id: id, changes: { fields: Object.keys(data) } },
+        {
+          actor_id: actor.id,
+          action: "UPDATE",
+          entity_type: "time_entry",
+          entity_id: id,
+          changes: { fields: Object.keys(data) },
+        },
         client,
       );
     }
@@ -605,7 +754,11 @@ const deleteEntry = async (id: string, actor: IActor) => {
           action: "DELETE",
           entity_type: "time_entry",
           entity_id: id,
-          changes: { user_id: entry.user_id, work_date: entry.work_date, minutes: entry.minutes },
+          changes: {
+            user_id: entry.user_id,
+            work_date: entry.work_date,
+            minutes: entry.minutes,
+          },
         },
         client,
       );
@@ -641,9 +794,15 @@ const startTimer = async (input: IStartTimer, actor: IActor) => {
   const entryType = input.entry_type ?? "WORK";
 
   await transaction(async (client) => {
-    const running = await client.query(`SELECT 1 FROM time_timers WHERE user_id = $1::uuid FOR UPDATE`, [actor.id]);
+    const running = await client.query(
+      `SELECT 1 FROM time_timers WHERE user_id = $1::uuid FOR UPDATE`,
+      [actor.id],
+    );
     if (running.rows.length > 0) {
-      throw new ApiError(httpStatus.CONFLICT, "A timer is already running. Stop it first!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "A timer is already running. Stop it first!",
+      );
     }
     const target = await resolveTarget(client, actor, actor.id, {
       project_id: input.project_id,
@@ -667,7 +826,10 @@ const startTimer = async (input: IStartTimer, actor: IActor) => {
   }).catch((error: any) => {
     // Two starts at the same moment: the second finds the first
     if (error?.code === "23505") {
-      throw new ApiError(httpStatus.CONFLICT, "A timer is already running. Stop it first!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "A timer is already running. Stop it first!",
+      );
     }
     throw error;
   });
@@ -679,7 +841,10 @@ const startTimer = async (input: IStartTimer, actor: IActor) => {
 // with the real end time instead (ended_at).
 const stopTimer = async (input: IStopTimer, actor: IActor) => {
   const id = await transaction(async (client) => {
-    const found = await client.query(`SELECT * FROM time_timers WHERE user_id = $1::uuid FOR UPDATE`, [actor.id]);
+    const found = await client.query(
+      `SELECT * FROM time_timers WHERE user_id = $1::uuid FOR UPDATE`,
+      [actor.id],
+    );
     if (found.rows.length === 0) {
       throw new ApiError(httpStatus.NOT_FOUND, "No timer is running!");
     }
@@ -687,7 +852,10 @@ const stopTimer = async (input: IStopTimer, actor: IActor) => {
 
     const startedAt = new Date(timer.started_at);
     const endedAt = input.ended_at ? new Date(input.ended_at) : new Date();
-    if (!input.ended_at && endedAt.getTime() - startedAt.getTime() > 1440 * 60_000) {
+    if (
+      !input.ended_at &&
+      endedAt.getTime() - startedAt.getTime() > 1440 * 60_000
+    ) {
       throw new ApiError(
         httpStatus.BAD_REQUEST,
         "This timer has been running for more than 24 hours. Stop it with the time you really stopped (ended_at)!",
@@ -717,7 +885,9 @@ const stopTimer = async (input: IStopTimer, actor: IActor) => {
       endedAt,
       createdBy: actor.id,
     });
-    await client.query(`DELETE FROM time_timers WHERE user_id = $1::uuid`, [actor.id]);
+    await client.query(`DELETE FROM time_timers WHERE user_id = $1::uuid`, [
+      actor.id,
+    ]);
     return entryId;
   });
 
@@ -726,7 +896,10 @@ const stopTimer = async (input: IStopTimer, actor: IActor) => {
 
 // Throws the timer away without making an entry
 const discardTimer = async (actor: IActor) => {
-  const removed = await query(`DELETE FROM time_timers WHERE user_id = $1::uuid RETURNING user_id`, [actor.id]);
+  const removed = await query(
+    `DELETE FROM time_timers WHERE user_id = $1::uuid RETURNING user_id`,
+    [actor.id],
+  );
   if (removed.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "No timer is running!");
   }
@@ -736,7 +909,10 @@ const discardTimer = async (actor: IActor) => {
 // What can I book on? (for the project picker)
 // ---------------------------------------------------------------------------
 
-const getBookableProjects = async (actor: IActor, params: Record<string, any>) => {
+const getBookableProjects = async (
+  actor: IActor,
+  params: Record<string, any>,
+) => {
   const conditions = [`p.closed_at IS NULL`];
   const values: any[] = [];
   let n = 1;
@@ -751,11 +927,17 @@ const getBookableProjects = async (actor: IActor, params: Record<string, any>) =
     values.push(actor.id);
     n++;
   }
-  if (params.searchTerm) {
-    const term = String(Array.isArray(params.searchTerm) ? params.searchTerm[0] : params.searchTerm)
+
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    const term = String(
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
+    )
       .trim()
       .replace(/[\\%_]/g, "\\$&");
-    conditions.push(`(p.number ILIKE $${n} OR p.title ILIKE $${n} OR r.name ILIKE $${n} OR p.city ILIKE $${n})`);
+    conditions.push(
+      `(p.number ILIKE $${n} OR p.title ILIKE $${n} OR r.name ILIKE $${n} OR p.city ILIKE $${n})`,
+    );
     values.push(`%${term}%`);
     n++;
   }
@@ -788,7 +970,9 @@ const getBookableProjects = async (actor: IActor, params: Record<string, any>) =
 // One row per employee, one column per day, with what is still waiting for review
 const getWeek = async (params: Record<string, any>, actorId: string) => {
   const today = amsterdamToday();
-  const weekStart = params.week_start ? assertDay(params.week_start, "week_start") : weekStartOf(today);
+  const weekStart = params.week_start
+    ? assertDay(params.week_start, "week_start")
+    : weekStartOf(today);
   if (dayOfWeek(weekStart) !== 0) {
     throw new ApiError(httpStatus.BAD_REQUEST, "week_start must be a Monday!");
   }
@@ -798,7 +982,8 @@ const getWeek = async (params: Record<string, any>, actorId: string) => {
   const values: any[] = [weekStart, weekEnd];
   let userFilter = "";
   if (params.user_id) {
-    const id = String(params.user_id) === "me" ? actorId : String(params.user_id);
+    const id =
+      String(params.user_id) === "me" ? actorId : String(params.user_id);
     assertUuid(id, "user id");
     values.push(id);
     userFilter = `AND t.user_id = $3::uuid`;
@@ -854,14 +1039,19 @@ const getWeek = async (params: Record<string, any>, actorId: string) => {
       [employeeRoles],
     );
     for (const u of everyone.rows) {
-      if (!employees.has(u.id)) employees.set(u.id, blank(u.id, u.name, u.role));
+      if (!employees.has(u.id))
+        employees.set(u.id, blank(u.id, u.name, u.role));
     }
   }
 
   const list = [...employees.values()]
     .map((e) => ({
       user: e.user,
-      days: days.map((d) => ({ date: d, minutes: e.days[d], hours: round2(e.days[d] / 60) })),
+      days: days.map((d) => ({
+        date: d,
+        minutes: e.days[d],
+        hours: round2(e.days[d] / 60),
+      })),
       total_hours: round2(e.total_minutes / 60),
       billable_hours: round2(e.billable_minutes / 60),
       submitted_hours: round2(e.submitted_minutes / 60),
@@ -871,15 +1061,24 @@ const getWeek = async (params: Record<string, any>, actorId: string) => {
       // Waiting for the office to approve
       needs_review: e.submitted_entries > 0,
       // Everything of this week is approved
-      all_approved: e.entry_count > 0 && e.submitted_minutes === 0 && e.rejected_minutes === 0,
+      all_approved:
+        e.entry_count > 0 &&
+        e.submitted_minutes === 0 &&
+        e.rejected_minutes === 0,
       _total: e.total_minutes,
       _name: String(e.user.name).toLowerCase(),
     }))
     .sort((a, b) => a._name.localeCompare(b._name))
     .map(({ _total, _name, ...rest }) => rest);
 
-  const sum = (key: "total_hours" | "billable_hours" | "submitted_hours" | "approved_hours" | "rejected_hours") =>
-    round2(list.reduce((n, e) => n + e[key], 0));
+  const sum = (
+    key:
+      | "total_hours"
+      | "billable_hours"
+      | "submitted_hours"
+      | "approved_hours"
+      | "rejected_hours",
+  ) => round2(list.reduce((n, e) => n + e[key], 0));
   const { year, week } = isoWeek(weekStart);
 
   return {
@@ -899,13 +1098,17 @@ const getWeek = async (params: Record<string, any>, actorId: string) => {
   };
 };
 
-const rateCostCents = (minutes: number, rateCents: number) => Math.round((minutes * rateCents) / 60);
+const rateCostCents = (minutes: number, rateCents: number) =>
+  Math.round((minutes * rateCents) / 60);
 
 // Approves entries, either the ones named or everything an employee has waiting in a week.
 // Each approved entry gets the employee's rates of its work date copied onto it, so later
 // rate changes never rewrite history. Office staff cannot approve their own hours.
 const approve = async (input: IApprove, actor: IActor) => {
-  if (input.week_start && dayOfWeek(assertDay(input.week_start, "week_start")) !== 0) {
+  if (
+    input.week_start &&
+    dayOfWeek(assertDay(input.week_start, "week_start")) !== 0
+  ) {
     throw new ApiError(httpStatus.BAD_REQUEST, "week_start must be a Monday!");
   }
 
@@ -922,7 +1125,10 @@ const approve = async (input: IApprove, actor: IActor) => {
         [ids],
       );
       if (found.rows.length !== ids.length) {
-        throw new ApiError(httpStatus.NOT_FOUND, "An hour entry was not found!");
+        throw new ApiError(
+          httpStatus.NOT_FOUND,
+          "An hour entry was not found!",
+        );
       }
       rows = found.rows;
     } else {
@@ -949,13 +1155,17 @@ const approve = async (input: IApprove, actor: IActor) => {
         )
       : { rows: [] as any[] };
     const ratesByUser = new Map<string, any[]>();
-    for (const r of rateRows.rows) ratesByUser.set(r.user_id, [...(ratesByUser.get(r.user_id) ?? []), r]);
+    for (const r of rateRows.rows)
+      ratesByUser.set(r.user_id, [...(ratesByUser.get(r.user_id) ?? []), r]);
 
     let approved = 0;
     let skippedStatus = 0;
     let skippedOwn = 0;
     const withoutRate = new Map<string, number>();
-    const perUser = new Map<string, { entries: number; minutes: number; ids: string[] }>();
+    const perUser = new Map<
+      string,
+      { entries: number; minutes: number; ids: string[] }
+    >();
 
     for (const e of rows) {
       if (e.status !== "SUBMITTED") {
@@ -969,9 +1179,13 @@ const approve = async (input: IApprove, actor: IActor) => {
       }
 
       const rate = pickRate(ratesByUser.get(e.user_id) ?? [], e.work_date);
-      if (!rate) withoutRate.set(e.user_id, (withoutRate.get(e.user_id) ?? 0) + 1);
+      if (!rate)
+        withoutRate.set(e.user_id, (withoutRate.get(e.user_id) ?? 0) + 1);
       const cost = rate ? rateCostCents(e.minutes, rate.cost_rate_cents) : 0;
-      const sales = rate && e.is_billable ? rateCostCents(e.minutes, rate.sales_rate_cents) : 0;
+      const sales =
+        rate && e.is_billable
+          ? rateCostCents(e.minutes, rate.sales_rate_cents)
+          : 0;
 
       await client.query(
         `
@@ -980,7 +1194,14 @@ const approve = async (input: IApprove, actor: IActor) => {
               cost_rate_cents = $3, sales_rate_cents = $4, cost_cents = $5, sales_cents = $6, updated_at = CURRENT_TIMESTAMP
           WHERE id = $1::uuid
         `,
-        [e.id, actor.id, rate?.cost_rate_cents ?? null, rate?.sales_rate_cents ?? null, cost, sales],
+        [
+          e.id,
+          actor.id,
+          rate?.cost_rate_cents ?? null,
+          rate?.sales_rate_cents ?? null,
+          cost,
+          sales,
+        ],
       );
       approved++;
       approvedIds.push(e.id);
@@ -998,23 +1219,37 @@ const approve = async (input: IApprove, actor: IActor) => {
           action: "STATUS_CHANGE",
           entity_type: "hours_approval",
           entity_id: userId,
-          changes: { to: "APPROVED", entries: p.entries, minutes: p.minutes, entry_ids: p.ids },
+          changes: {
+            to: "APPROVED",
+            entries: p.entries,
+            minutes: p.minutes,
+            entry_ids: p.ids,
+          },
         },
         client,
       );
     }
 
     const names = userIds.length
-      ? await client.query(`SELECT id, name FROM users WHERE id = ANY($1::uuid[])`, [[...withoutRate.keys()]])
+      ? await client.query(
+          `SELECT id, name FROM users WHERE id = ANY($1::uuid[])`,
+          [[...withoutRate.keys()]],
+        )
       : { rows: [] as any[] };
-    const nameOf = new Map<string, string>(names.rows.map((r: any) => [r.id, r.name]));
+    const nameOf = new Map<string, string>(
+      names.rows.map((r: any) => [r.id, r.name]),
+    );
 
     return {
       approved,
       skipped_not_submitted: skippedStatus,
       skipped_own: skippedOwn,
       // Approved without a rate: cost and sales value are 0 until a rate is set and the entry is re-approved
-      without_rate: [...withoutRate.entries()].map(([user_id, entries]) => ({ user_id, name: nameOf.get(user_id) ?? "", entries })),
+      without_rate: [...withoutRate.entries()].map(([user_id, entries]) => ({
+        user_id,
+        name: nameOf.get(user_id) ?? "",
+        entries,
+      })),
     };
   });
 
@@ -1042,7 +1277,9 @@ const rejectEntry = async (id: string, reason: string, actor: IActor) => {
     if (entry.status !== "SUBMITTED") {
       throw new ApiError(
         httpStatus.CONFLICT,
-        entry.status === "APPROVED" ? "This entry is approved. Unapprove it first!" : "This entry has already been rejected!",
+        entry.status === "APPROVED"
+          ? "This entry is approved. Unapprove it first!"
+          : "This entry has already been rejected!",
       );
     }
     await client.query(
@@ -1050,7 +1287,13 @@ const rejectEntry = async (id: string, reason: string, actor: IActor) => {
       [id, reason.trim()],
     );
     await logAudit(
-      { actor_id: actor.id, action: "STATUS_CHANGE", entity_type: "time_entry", entity_id: id, changes: { to: "REJECTED", reason: reason.trim() } },
+      {
+        actor_id: actor.id,
+        action: "STATUS_CHANGE",
+        entity_type: "time_entry",
+        entity_id: id,
+        changes: { to: "REJECTED", reason: reason.trim() },
+      },
       client,
     );
   });
@@ -1058,14 +1301,24 @@ const rejectEntry = async (id: string, reason: string, actor: IActor) => {
 };
 
 // Back to "waiting for review": the copied rates and amounts are dropped. Not once invoiced.
-const unapproveEntry = async (id: string, reason: string | undefined, actor: IActor) => {
+const unapproveEntry = async (
+  id: string,
+  reason: string | undefined,
+  actor: IActor,
+) => {
   await transaction(async (client) => {
     const entry = await lockEntryForReview(client, id);
     if (entry.invoice_id) {
-      throw new ApiError(httpStatus.CONFLICT, "This hour entry is on an invoice and can no longer be changed!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "This hour entry is on an invoice and can no longer be changed!",
+      );
     }
     if (entry.status !== "APPROVED") {
-      throw new ApiError(httpStatus.CONFLICT, "Only an approved entry can be unapproved!");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Only an approved entry can be unapproved!",
+      );
     }
     await client.query(
       `
@@ -1100,7 +1353,10 @@ const getBillableForProject = async (projectId: string, client?: any) => {
   assertUuid(projectId, "project id");
   const run = client ? client.query.bind(client) : query;
 
-  const project = await run(`SELECT id, number, title FROM projects WHERE id = $1::uuid`, [projectId]);
+  const project = await run(
+    `SELECT id, number, title FROM projects WHERE id = $1::uuid`,
+    [projectId],
+  );
   if (project.rows.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, "Project not found!");
   }
@@ -1121,7 +1377,10 @@ const getBillableForProject = async (projectId: string, client?: any) => {
   );
 
   const minutes = result.rows.reduce((n: number, e: any) => n + e.minutes, 0);
-  const salesCents = result.rows.reduce((n: number, e: any) => n + Math.round((e.sales_value ?? 0) * 100), 0);
+  const salesCents = result.rows.reduce(
+    (n: number, e: any) => n + Math.round((e.sales_value ?? 0) * 100),
+    0,
+  );
   return {
     project: project.rows[0],
     entries: result.rows,
@@ -1144,27 +1403,40 @@ const csvCell = (value: any, delimiter: string) => {
   let text = value === null || value === undefined ? "" : String(value);
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   // Only what would break the row is quoted: a decimal comma in a semicolon file stays as it is
-  return /["\r\n]/.test(text) || text.includes(delimiter) ? `"${text.replace(/"/g, '""')}"` : text;
+  return /["\r\n]/.test(text) || text.includes(delimiter)
+    ? `"${text.replace(/"/g, '""')}"`
+    : text;
 };
 
 // CSV with a byte order mark and semicolons: Excel (Dutch settings) opens it directly.
 // Rows per entry, or `group=employee` for one line per employee with totals.
 const exportCsv = async (params: Record<string, any>) => {
   if (!params.from || !params.to) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "from and to are required (e.g. from=2026-11-01&to=2026-11-30)!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "from and to are required (e.g. from=2026-11-01&to=2026-11-30)!",
+    );
   }
   const from = assertDay(params.from, "from");
   const to = assertDay(params.to, "to");
   if (to < from) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "The end of the period cannot be before its start!");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "The end of the period cannot be before its start!",
+    );
   }
   if (daysBetween(from, to) + 1 > MAX_EXPORT_DAYS) {
-    throw new ApiError(httpStatus.BAD_REQUEST, `A period can be at most ${MAX_EXPORT_DAYS} days!`);
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      `A period can be at most ${MAX_EXPORT_DAYS} days!`,
+    );
   }
 
-  const delimiter = String(params.delimiter ?? "semicolon") === "comma" ? "," : ";";
+  const delimiter =
+    String(params.delimiter ?? "semicolon") === "comma" ? "," : ";";
   const decimal = delimiter === ";" ? "," : ".";
-  const hoursText = (minutes: number) => (Math.round((minutes / 60) * 100) / 100).toFixed(2).replace(".", decimal);
+  const hoursText = (minutes: number) =>
+    (Math.round((minutes / 60) * 100) / 100).toFixed(2).replace(".", decimal);
 
   const conditions = [`t.work_date BETWEEN $1::date AND $2::date`];
   const values: any[] = [from, to];
@@ -1174,10 +1446,15 @@ const exportCsv = async (params: Record<string, any>) => {
   const statusParam = String(params.status ?? "APPROVED").toUpperCase();
   if (statusParam !== "ALL") {
     const statuses = asList(statusParam);
-    if (statuses.some((s) => !(entryStatuses as readonly string[]).includes(s))) {
-      throw new ApiError(httpStatus.BAD_REQUEST, "Status should be SUBMITTED, APPROVED, REJECTED or ALL!");
+    if (
+      statuses.some((s) => !(entryStatuses as readonly string[]).includes(s))
+    ) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Status should be SUBMITTED, APPROVED, REJECTED or ALL!",
+      );
     }
-    conditions.push(`t.status = ANY($${n++}::text[])`);
+    conditions.push(`t.status = ANY($${n++}::"TimeEntryStatus"[])`);
     values.push(statuses);
   }
   if (params.user_id) {
@@ -1191,7 +1468,8 @@ const exportCsv = async (params: Record<string, any>) => {
     values.push(String(params.project_id));
   }
   const where = conditions.join(" AND ");
-  const row = (cells: any[]) => cells.map((c) => csvCell(c, delimiter)).join(delimiter);
+  const row = (cells: any[]) =>
+    cells.map((c) => csvCell(c, delimiter)).join(delimiter);
   const lines: string[] = [];
 
   if (String(params.group) === "employee") {
@@ -1210,10 +1488,32 @@ const exportCsv = async (params: Record<string, any>) => {
       `,
       values,
     );
-    lines.push(row(["Employee", "Entries", "Hours", "Billable hours", "Non-billable hours", "Work", "Travel", "Inspection", "Internal"]));
+    lines.push(
+      row([
+        "Employee",
+        "Entries",
+        "Hours",
+        "Billable hours",
+        "Non-billable hours",
+        "Work",
+        "Travel",
+        "Inspection",
+        "Internal",
+      ]),
+    );
     for (const r of result.rows) {
       lines.push(
-        row([r.name, r.entries, hoursText(r.minutes), hoursText(r.billable), hoursText(r.minutes - r.billable), hoursText(r.work), hoursText(r.travel), hoursText(r.inspection), hoursText(r.internal)]),
+        row([
+          r.name,
+          r.entries,
+          hoursText(r.minutes),
+          hoursText(r.billable),
+          hoursText(r.minutes - r.billable),
+          hoursText(r.work),
+          hoursText(r.travel),
+          hoursText(r.inspection),
+          hoursText(r.internal),
+        ]),
       );
     }
   } else {
@@ -1234,7 +1534,21 @@ const exportCsv = async (params: Record<string, any>) => {
       values,
     );
     lines.push(
-      row(["Employee", "Date", "Project number", "Project", "Work order", "Type", "Billable", "Minutes", "Hours", "Status", "Approved by", "Approved on", "Note"]),
+      row([
+        "Employee",
+        "Date",
+        "Project number",
+        "Project",
+        "Work order",
+        "Type",
+        "Billable",
+        "Minutes",
+        "Hours",
+        "Status",
+        "Approved by",
+        "Approved on",
+        "Note",
+      ]),
     );
     for (const r of result.rows) {
       lines.push(
