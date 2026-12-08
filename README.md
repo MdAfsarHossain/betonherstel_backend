@@ -124,7 +124,7 @@ npm run dev
 The API answers on `http://localhost:5000/api/v1` (or your `PORT`). Open `http://localhost:5000/` for a small status page.
 
 **First login.** On every start the server creates a `SUPERADMIN` (`admin@gmail.com`) if none exists. Set `SUPER_ADMIN_PASSWORD` in `.env` to something strong before the first start.
-Admins must set up two-factor authentication on first login. For local development only you can set `ADMIN_2FA_REQUIRED=false`.
+Two-factor authentication is optional for everyone, admins included: each user turns it on or off themselves (`/auth/2fa/setup`, `/auth/2fa/enable`, `/auth/2fa/disable`). Set `ADMIN_2FA_REQUIRED=true` to make it mandatory for admins again.
 
 > **Never commit `.env`.** It is git-ignored. If a key was ever pasted into a chat, a ticket or a commit, rotate it.
 
@@ -143,7 +143,7 @@ Admins must set up two-factor authentication on first login. For local developme
 | `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | Token lifetimes (the access lifetime is the inactivity timeout) |
 | `ENCRYPTION_KEY` | 64 hex characters (`openssl rand -hex 32`); encrypts 2FA, Mollie and SnelStart secrets |
 | `SUPER_ADMIN_PASSWORD` | Password of the seeded super admin |
-| `ADMIN_2FA_REQUIRED` | `true` in production; `false` only for local development |
+| `ADMIN_2FA_REQUIRED` | `true` makes 2FA mandatory for admins; unset or `false` (default) keeps it optional |
 | `FRONTEND_URL` | Public web app URL, used for links in emails |
 | `BASE_URL` | Public URL of this server |
 | `EMAIL`, `EMAIL_PASSWORD` | SMTP user and (app) password. Optional `EMAIL_HOST` (default `smtp.gmail.com`) and `EMAIL_PORT` (default `587`) |
