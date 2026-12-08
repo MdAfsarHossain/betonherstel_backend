@@ -6,7 +6,10 @@ import pickValidFields from "../../shared/pickValidFields";
 import { HoursRatesService } from "./hours.rates.service";
 import { HoursService } from "./hours.service";
 
-const actorOf = (req: Request) => ({ id: req.user.id, role: String(req.user.role) });
+const actorOf = (req: Request) => ({
+  id: req.user.id,
+  role: String(req.user.role),
+});
 
 const createEntry = catchAsync(async (req: Request, res: Response) => {
   const result = await HoursService.createEntry(
@@ -59,7 +62,10 @@ const getMyEntries = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getBookableProjects = catchAsync(async (req: Request, res: Response) => {
-  const result = await HoursService.getBookableProjects(actorOf(req), req.query);
+  const result = await HoursService.getBookableProjects(
+    actorOf(req),
+    req.query,
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -72,7 +78,13 @@ const getBookableProjects = catchAsync(async (req: Request, res: Response) => {
 const updateEntry = catchAsync(async (req: Request, res: Response) => {
   const result = await HoursService.updateEntry(
     req.params.id as string,
-    pickValidFields(req.body, ["work_date", "minutes", "entry_type", "is_billable", "note"]) as any,
+    pickValidFields(req.body, [
+      "work_date",
+      "minutes",
+      "entry_type",
+      "is_billable",
+      "note",
+    ]) as any,
     actorOf(req),
   );
 
@@ -109,7 +121,13 @@ const getTimer = catchAsync(async (req: Request, res: Response) => {
 
 const startTimer = catchAsync(async (req: Request, res: Response) => {
   const result = await HoursService.startTimer(
-    pickValidFields(req.body, ["project_id", "work_order_id", "entry_type", "is_billable", "note"]) as any,
+    pickValidFields(req.body, [
+      "project_id",
+      "work_order_id",
+      "entry_type",
+      "is_billable",
+      "note",
+    ]) as any,
     actorOf(req),
   );
 
@@ -122,7 +140,10 @@ const startTimer = catchAsync(async (req: Request, res: Response) => {
 });
 
 const stopTimer = catchAsync(async (req: Request, res: Response) => {
-  const result = await HoursService.stopTimer(pickValidFields(req.body, ["ended_at", "note"]) as any, actorOf(req));
+  const result = await HoursService.stopTimer(
+    pickValidFields(req.body, ["ended_at", "note"]) as any,
+    actorOf(req),
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -164,13 +185,20 @@ const approve = catchAsync(async (req: Request, res: Response) => {
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    message: result.approved > 0 ? "Hours approved successfully" : "Nothing to approve",
+    message:
+      result.approved > 0
+        ? "Hours approved successfully"
+        : "Nothing to approve",
     data: result,
   });
 });
 
 const rejectEntry = catchAsync(async (req: Request, res: Response) => {
-  const result = await HoursService.rejectEntry(req.params.id as string, req.body.reason, actorOf(req));
+  const result = await HoursService.rejectEntry(
+    req.params.id as string,
+    req.body.reason,
+    actorOf(req),
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -181,7 +209,11 @@ const rejectEntry = catchAsync(async (req: Request, res: Response) => {
 });
 
 const unapproveEntry = catchAsync(async (req: Request, res: Response) => {
-  const result = await HoursService.unapproveEntry(req.params.id as string, req.body.reason, actorOf(req));
+  const result = await HoursService.unapproveEntry(
+    req.params.id as string,
+    req.body.reason,
+    actorOf(req),
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -192,7 +224,9 @@ const unapproveEntry = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getBillable = catchAsync(async (req: Request, res: Response) => {
-  const result = await HoursService.getBillableForProject(req.params.projectId as string);
+  const result = await HoursService.getBillableForProject(
+    req.params.projectId as string,
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -224,7 +258,9 @@ const getRates = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getRateHistory = catchAsync(async (req: Request, res: Response) => {
-  const result = await HoursRatesService.getRateHistory(req.params.userId as string);
+  const result = await HoursRatesService.getRateHistory(
+    req.params.userId as string,
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -237,7 +273,11 @@ const getRateHistory = catchAsync(async (req: Request, res: Response) => {
 const setRate = catchAsync(async (req: Request, res: Response) => {
   const result = await HoursRatesService.setRate(
     req.params.userId as string,
-    pickValidFields(req.body, ["cost_rate", "sales_rate", "effective_from"]) as any,
+    pickValidFields(req.body, [
+      "cost_rate",
+      "sales_rate",
+      "effective_from",
+    ]) as any,
     req.user.id,
   );
 
