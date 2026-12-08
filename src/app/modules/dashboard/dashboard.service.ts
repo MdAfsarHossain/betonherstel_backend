@@ -8,6 +8,7 @@ import { ActionService } from "../actions/actions.service";
 import { ContractService } from "../contract/contract.service";
 import { NotificationService } from "../messages/notification.service";
 import { PlanningService } from "../planning/planning.service";
+import { relationEventTypes, TRelationEventType } from "../relation/relation.interface";
 import { WorkOrderService } from "../workorder/workorder.service";
 
 // Dashboard (SRS 4.2). One call gives the start page: summary tiles with counts and links
@@ -27,7 +28,7 @@ const isAdmin = (actor: IDashActor) =>
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 // The events the feed shows by default (FR-DASH-04); `scope=all` shows every event
-const keyEvents: { type: string; category: string }[] = [
+const keyEvents: { type: TRelationEventType; category: string }[] = [
   { type: "INQUIRY_CREATED", category: "inquiry" },
   { type: "QUOTE_SENT", category: "quote" },
   { type: "QUOTE_ACCEPTED", category: "quote" },
@@ -246,10 +247,15 @@ const getRecentEvents = async (params: Record<string, any>) => {
         "Types should be event names like QUOTE_ACCEPTED, separated by commas!",
       );
     }
-    conditions.push(`t.event_type = ANY($${n++}::text[])`);
+    // event_type is an enum: a name that is not one of the known events is a 400, not a database error
+    const unknown = types.filter((t) => !(relationEventTypes as readonly string[]).includes(t));
+    if (unknown.length > 0) {
+      throw new ApiError(httpStatus.BAD_REQUEST, `Unknown event type: ${unknown.join(", ")}!`);
+    }
+    conditions.push(`t.event_type = ANY($${n++}::"RelationEventType"[])`);
     values.push(types);
   } else if (String(params.scope ?? "key").toLowerCase() !== "all") {
-    conditions.push(`t.event_type = ANY($${n++}::text[])`);
+    conditions.push(`t.event_type = ANY($${n++}::"RelationEventType"[])`);
     values.push(keyEvents.map((e) => e.type));
   }
   for (const [param, operator] of [
