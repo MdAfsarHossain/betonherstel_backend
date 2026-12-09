@@ -22,14 +22,6 @@ const body = (label = "The message") =>
 
 const mentions = z.array(uuid("user id")).max(20, "At most 20 mentions!");
 
-const sendDirect = z.object({
-  body: z.object({
-    recipient_id: uuid("recipient id"),
-    subject: z.string().trim().max(255).nullish(),
-    body: body(),
-  }),
-});
-
 const createComment = z.object({
   body: z.object({
     entity: entitySchema,
@@ -72,5 +64,5 @@ const setPreferences = z.object({
   }),
 });
 
-export const MessageValidation = { sendDirect, createComment, updateComment };
+export const MessageValidation = { createComment, updateComment };
 export const NotificationValidation = { readEntity, setPreferences };
