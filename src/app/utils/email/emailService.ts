@@ -107,7 +107,7 @@ const writeLog = async (
   }
 };
 
-export const sendEmail = async (input: ISendEmail) => {
+export const sendEmail1 = async (input: ISendEmail) => {
   try {
     await getTransporter().sendMail({
       from: `"${input.fromName ?? "Betonherstel"}" <${config.emailSender.email}>`,
@@ -117,6 +117,65 @@ export const sendEmail = async (input: ISendEmail) => {
       html: input.html,
       attachments: input.attachments,
     });
+  } catch (error: any) {
+    await writeLog(input, "FAILED", error?.message ?? "Unknown error");
+    console.error("❌ Email failed:", error?.message);
+    throw new ApiError(
+      httpStatus.BAD_GATEWAY,
+      "Email could not be sent. Please try again later.",
+    );
+  }
+  await writeLog(input, "SENT");
+};
+
+// Resend's HTTPS API (port 443), for hosts that block SMTP such as Render's free plan
+const sendWithResend = async (input: ISendEmail) => {
+  const { api_key, from_email } = config.resend;
+  if (!from_email) throw new Error("RESEND_FROM_EMAIL is not set");
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${api_key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: `${(input.fromName ?? "Betonherstel").replace(/["<>]/g, "")} <${from_email}>`,
+      to: [input.to],
+      subject: input.subject,
+      html: input.html,
+      text: input.text ?? htmlToText(input.html),
+      attachments: input.attachments?.map((a) => ({
+        filename: a.filename,
+        content: a.content.toString("base64"),
+        content_type: a.contentType,
+      })),
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    const detail: any = await response.json().catch(() => null);
+    throw new Error(
+      `Resend answered ${response.status}${detail?.message ? `: ${detail.message}` : ""}`,
+    );
+  }
+};
+
+export const sendEmail = async (input: ISendEmail) => {
+  try {
+    // A transporter set by a test wins; otherwise Resend when it is configured, else SMTP
+    if (config.resend.api_key && !transporter) {
+      await sendWithResend(input);
+    } else {
+      await getTransporter().sendMail({
+        from: `"${input.fromName ?? "Betonherstel"}" <${config.emailSender.email}>`,
+        to: input.to,
+        subject: input.subject,
+        text: input.text ?? htmlToText(input.html),
+        html: input.html,
+        attachments: input.attachments,
+      });
+    }
   } catch (error: any) {
     await writeLog(input, "FAILED", error?.message ?? "Unknown error");
     console.error("❌ Email failed:", error?.message);
