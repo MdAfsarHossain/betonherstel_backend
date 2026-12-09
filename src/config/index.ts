@@ -47,6 +47,12 @@ export default {
     api_key: process.env.SUPABASE_API_KEY,
     auth_token: process.env.SUPABASE_AUTH_TOKEN,
   },
+  // Resend (HTTPS email API). When RESEND_API_KEY is set every email goes through it and the
+  // SMTP settings below are not used. RESEND_FROM_EMAIL must be on a domain verified in Resend.
+  resend: {
+    api_key: process.env.RESEND_API_KEY,
+    from_email: process.env.RESEND_FROM_EMAIL,
+  },
   emailSender: {
     host: process.env.EMAIL_HOST || "smtp.gmail.com",
     port: Number(process.env.EMAIL_PORT) || 587,
