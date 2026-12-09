@@ -180,7 +180,14 @@ const getInquiryById = async (id: string, markOpenedBy?: string) => {
                  SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name)
                  FROM appointment_assignees aa JOIN users u ON u.id = aa.user_id
                  WHERE aa.appointment_id = a.id
-               ), '[]'::json) AS assignees
+               ), '[]'::json) AS assignees,
+               -- what was said when it was marked as done (the crew's or the office's note)
+               CASE WHEN a.status = 'COMPLETED' THEN (
+                 SELECT json_build_object('note', t.description, 'completed_at', t.created_at, 'completed_by', cu.name)
+                 FROM relation_timeline t LEFT JOIN users cu ON cu.id = t.actor_id
+                 WHERE t.entity_type = 'appointment' AND t.entity_id = a.id AND t.event_type = 'APPOINTMENT_COMPLETED'::"RelationEventType"
+                 ORDER BY t.created_at DESC, t.id DESC LIMIT 1
+               ) END AS completion
         FROM appointments a
         WHERE a.inquiry_id = $1::uuid AND a.status <> 'CANCELLED'
         ORDER BY a.starts_at ASC
@@ -1339,7 +1346,7 @@ const addNote = async (inquiryId: string, note: string, actorId: string) => {
   return result.rows[0];
 };
 
-// Everything that happened to this inquiry: created, status changes, notes
+// Everything that happened to this inquiry: created, status changes, notes, inspections done
 const getHistory = async (inquiryId: string, params: Record<string, any>) => {
   assertUuid(inquiryId, "inquiry id");
 
@@ -1352,6 +1359,13 @@ const getHistory = async (inquiryId: string, params: Record<string, any>) => {
 
   const { page, limit, skip } = paginationHelper.calculatePagination(params);
 
+  // The inquiry's own events, plus "completed" on its appointments (the inspection's note)
+  const historyFilter = `(
+    (t.entity_type = 'inquiry' AND t.entity_id = $1::uuid)
+    OR (t.entity_type = 'appointment' AND t.event_type = 'APPOINTMENT_COMPLETED'::"RelationEventType"
+        AND t.entity_id IN (SELECT id FROM appointments WHERE inquiry_id = $1::uuid))
+  )`;
+
   const [result, count] = await Promise.all([
     query(
       `
@@ -1359,14 +1373,14 @@ const getHistory = async (inquiryId: string, params: Record<string, any>) => {
                u.name AS actor_name, t.created_at AS "createdAt"
         FROM relation_timeline t
         LEFT JOIN users u ON u.id = t.actor_id
-        WHERE t.entity_type = 'inquiry' AND t.entity_id = $1::uuid
+        WHERE ${historyFilter}
         ORDER BY t.created_at DESC, t.id DESC
         LIMIT $2 OFFSET $3
       `,
       [inquiryId, limit, skip],
     ),
     query(
-      `SELECT COUNT(*) AS total FROM relation_timeline WHERE entity_type = 'inquiry' AND entity_id = $1::uuid`,
+      `SELECT COUNT(*) AS total FROM relation_timeline t WHERE ${historyFilter}`,
       [inquiryId],
     ),
   ]);
