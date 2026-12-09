@@ -146,7 +146,8 @@ Two-factor authentication is optional for everyone, admins included: each user t
 | `ADMIN_2FA_REQUIRED` | `true` makes 2FA mandatory for admins; unset or `false` (default) keeps it optional |
 | `FRONTEND_URL` | Public web app URL, used for links in emails |
 | `BASE_URL` | Public URL of this server |
-| `EMAIL`, `EMAIL_PASSWORD` | SMTP user and (app) password. Optional `EMAIL_HOST` (default `smtp.gmail.com`) and `EMAIL_PORT` (default `587`) |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Send email through [Resend](https://resend.com) over HTTPS (works on Render). The from address must be on a domain verified in Resend. When the key is set, SMTP is not used |
+| `EMAIL`, `EMAIL_PASSWORD` | SMTP user and (app) password, used only without `RESEND_API_KEY`. Optional `EMAIL_HOST` (default `smtp.gmail.com`) and `EMAIL_PORT` (default `587`) |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `S3_BUCKET_NAME`, `S3_ENDPOINT` | File storage |
 | `MOLLIE_API_KEY` | Fallback Mollie key (an admin can also save one in the app; it is stored encrypted) |
 | `SNELSTART_SUBSCRIPTION_KEY` | The integration's key from the SnelStart developer portal |
@@ -285,7 +286,7 @@ Most of them can also be started by an admin through a `.../jobs/run` endpoint, 
 |---|---|---|
 | **Mollie** | Payment links, SEPA direct debit | The API key is saved encrypted from the settings screen. The webhook only receives an id and reads the payment back from Mollie |
 | **SnelStart** | Accounting | Bookings go from the CRM to SnelStart through a queue. Setup guide: [`docs/SNELSTART.md`](docs/SNELSTART.md) |
-| **SMTP** | All emails | Every email is logged in `email_log`. See the Render note below |
+| **Resend** (or SMTP) | All emails | Resend when `RESEND_API_KEY` is set, otherwise SMTP. Every email is logged in `email_log`. See the Render note below |
 | **S3 / Supabase Storage** | Photos and documents | Files are validated by their real content (JPEG, PNG, WebP, PDF) and limited to 10 MB |
 | **Firebase (FCM)** | Push notifications | Optional |
 
@@ -316,7 +317,7 @@ Things that have bitten us before:
 - **Commit new files.** A new file that is only on your machine builds locally but fails on Render. Check `git status` for `??` under `src/` before pushing.
 - **Database connections.** Supabase's pooler allows only a few clients (often 15). Keep `DB_POOL_MAX` below that, divided by the number of server instances, or requests fail with `EMAXCONNSESSION`.
 - **Proxy.** Set `TRUST_PROXY=1` on Render, otherwise rate limits can be dodged with a forged `X-Forwarded-For`.
-- **Email.** Render **blocks outbound SMTP (ports 25, 465, 587) on free web services**. Emails then time out. Use a paid instance, or an email provider's HTTPS API. Check `email_log` for `FAILED` rows and their `error`.
+- **Email.** Render **blocks outbound SMTP (ports 25, 465, 587) on free web services**. Emails then time out. Use a paid instance, or an email provider's HTTPS API: set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` to send through Resend. Check `email_log` for `FAILED` rows and their `error`.
 - **Secrets.** Set every variable in the Render dashboard; nothing sensitive belongs in the repository.
 
 ---
