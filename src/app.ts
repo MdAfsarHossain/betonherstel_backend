@@ -118,6 +118,7 @@ const renderStatusPage = (nonce: string) => `<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Betonherstel Server</title>
+  <link rel="icon" type="image/png" href="/uploads/betonherstel_icon_dark.png" />
   <style>
     :root { --bg: #f4f5f7; --card: #ffffff; --text: #1f2933; --muted: #6b7785; --accent: #e8590c; --ok: #2f9e44; --line: #e4e7eb; }
     @media (prefers-color-scheme: dark) {
@@ -189,7 +190,7 @@ app.get("/", (req: Request, res: Response) => {
   const nonce = crypto.randomBytes(16).toString("base64");
   res.setHeader(
     "Content-Security-Policy",
-    `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   );
   res.type("html").send(renderStatusPage(nonce));
 });
