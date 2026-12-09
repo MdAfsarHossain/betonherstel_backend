@@ -960,8 +960,23 @@ const createAppointment = async (
     return id;
   });
 
+  // The appointment is saved by now. A mail problem must not fail the request (the appointment would
+  // exist, the crew would not be told, and a retry would plan it twice): the answer says what happened
+  let confirmation: { sent: boolean; error?: string } | null = null;
   if (input.send_confirmation) {
-    await deliverConfirmation(appointmentId, null, actorId);
+    try {
+      await deliverConfirmation(appointmentId, null, actorId);
+      confirmation = { sent: true };
+    } catch (error: any) {
+      console.error(
+        `❌ Confirmation for appointment ${appointmentId} was not sent:`,
+        error?.message ?? error,
+      );
+      confirmation = {
+        sent: false,
+        error: error?.message ?? "The confirmation could not be sent!",
+      };
+    }
   }
 
   const created = await getAppointmentById(appointmentId);
@@ -969,7 +984,7 @@ const createAppointment = async (
   await notifyAssigned(created, assigneeIds, actorId);
   // Crew planned on a project join its internal chat: their chat list updates live
   await announceProject(created.project_id, { includeCrewLoss: true });
-  return created;
+  return confirmation ? { ...created, confirmation } : created;
 };
 
 // ---------------------------------------------------------------------------
