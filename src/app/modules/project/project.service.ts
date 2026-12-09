@@ -1668,14 +1668,18 @@ const addFiles = async (
     return { file, name, mime: type.mime };
   });
 
+  const startedAt = Date.now();
+  let s3Ms = 0;
   const saved: any[] = [];
   for (const { file, name, mime } of checked) {
     let uploaded: { Location: string; Key: string };
+    const s3Started = Date.now();
     try {
       uploaded = await S3Uploader.uploadToS3(file, `projects/${projectId}`);
     } catch (error) {
       throw new ApiError(httpStatus.SERVICE_UNAVAILABLE, "File upload failed.");
     }
+    s3Ms += Date.now() - s3Started;
 
     const result = await query(
       `
@@ -1704,6 +1708,11 @@ const addFiles = async (
     );
     saved.push(result.rows[0]);
   }
+
+  const totalBytes = checked.reduce((n, c) => n + c.file.buffer.length, 0);
+  console.log(
+    `⏱ project files: ${saved.length} file(s), ${(totalBytes / 1024 / 1024).toFixed(2)} MB, s3 ${s3Ms} ms, upload and save ${Date.now() - startedAt} ms`,
+  );
 
   return saved;
 };
