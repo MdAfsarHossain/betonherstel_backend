@@ -58,6 +58,23 @@ interface IClient extends WebSocket {
   authenticating?: boolean;
 }
 
+// A timer cannot run longer than about 24.8 days (a larger value fires after 1 ms), so a token
+// that lives longer is waited out in steps
+const MAX_TIMER_MS = 2_147_483_647;
+
+const closeWhenExpired = (ws: IClient, expiresAtMs: number) => {
+  const wait = expiresAtMs - Date.now();
+  if (wait <= 0) {
+    ws.close(4401, "Token expired");
+    return;
+  }
+  ws.expiryTimer = setTimeout(
+    () => closeWhenExpired(ws, expiresAtMs),
+    Math.min(wait, MAX_TIMER_MS),
+  );
+  ws.expiryTimer.unref();
+};
+
 // Open connections per person (a person can have several tabs)
 const connections = new Map<string, Set<IClient>>();
 
@@ -198,13 +215,7 @@ const authenticate = async (ws: IClient, rawToken: unknown) => {
     connections.set(user.id, set);
 
     // A connection never outlives its token: the web app reconnects with a fresh one
-    if (payload.exp) {
-      ws.expiryTimer = setTimeout(
-        () => ws.close(4401, "Token expired"),
-        Math.max(0, payload.exp * 1000 - Date.now()),
-      );
-      ws.expiryTimer.unref();
-    }
+    if (payload.exp) closeWhenExpired(ws, payload.exp * 1000);
 
     send(ws, "auth:ok", { employee: ws.employee });
     if (ws.employee)
