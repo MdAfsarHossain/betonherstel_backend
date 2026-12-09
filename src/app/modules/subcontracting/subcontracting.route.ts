@@ -17,7 +17,7 @@ route.post(
   validateRequest(SubcontractingValidation.createAssignment),
   SubcontractingController.createAssignment,
 );
-// route.get("/", staff, SubcontractingController.getAllAssignments);
+route.get("/", staff, SubcontractingController.getAllAssignments);
 
 // Static paths before /:id
 route.get("/schedule", staff, SubcontractingController.getSchedule);
