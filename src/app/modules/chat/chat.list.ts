@@ -68,13 +68,18 @@ export const channelRows = async (user: IChatUser, projectIds: string[]) => {
   }));
 };
 
-
 // One entry of the list per project, in the order of `projectIds`. A project with no channel the person
 // may see is left out (it does not exist as far as they are concerned).
-export const projectListItems = async (user: IChatUser, projectIds: string[]) => {
+export const projectListItems = async (
+  user: IChatUser,
+  projectIds: string[],
+) => {
   if (projectIds.length === 0) return [];
   const [projects, channels] = await Promise.all([
-    query(`SELECT id, number, title, created_at FROM projects WHERE id = ANY($1::uuid[])`, [projectIds]),
+    query(
+      `SELECT id, number, title, created_at FROM projects WHERE id = ANY($1::uuid[])`,
+      [projectIds],
+    ),
     channelRows(user, projectIds),
   ]);
   const items: any[] = [];
@@ -82,20 +87,31 @@ export const projectListItems = async (user: IChatUser, projectIds: string[]) =>
     const p = projects.rows.find((x: any) => x.id === id);
     const mine = channels.filter((c: any) => c.project_id === id);
     if (!p || mine.length === 0) continue;
-    const times = mine.map((c: any) => c.last_message?.createdAt).filter(Boolean).map((t: any) => new Date(t).getTime());
+    const times = mine
+      .map((c: any) => c.last_message?.createdAt)
+      .filter(Boolean)
+      .map((t: any) => new Date(t).getTime());
     // the newest message over the project's channels is the one the list shows
     const newest = mine
       .filter((c: any) => c.last_message?.createdAt)
-      .sort((a: any, b: any) => +new Date(b.last_message.createdAt) - +new Date(a.last_message.createdAt))[0];
+      .sort(
+        (a: any, b: any) =>
+          +new Date(b.last_message.createdAt) -
+          +new Date(a.last_message.createdAt),
+      )[0];
     items.push({
       type: "project",
       id: p.id,
       title: `${p.number} ${p.title}`,
       project: { id: p.id, number: p.number, title: p.title },
       unread: mine.reduce((n: number, c: any) => n + c.unread, 0),
-      last_message_at: times.length ? new Date(Math.max(...times)).toISOString() : null,
+      last_message_at: times.length
+        ? new Date(Math.max(...times)).toISOString()
+        : null,
       // when the entry was last "alive": its newest message, or its creation when it is newer (a new chat is first)
-      activity_at: new Date(Math.max(+new Date(p.created_at), ...times)).toISOString(),
+      activity_at: new Date(
+        Math.max(+new Date(p.created_at), ...times),
+      ).toISOString(),
       last_message: newest?.last_message ?? null,
       createdAt: p.created_at,
       channels: mine.map(({ project_id, ...c }: any) => c),
@@ -106,14 +122,28 @@ export const projectListItems = async (user: IChatUser, projectIds: string[]) =>
 
 const paged = (rows: any[], total: number, page: number, limit: number) => {
   const totalPage = Math.ceil(total / limit);
-  return { data: rows, meta: { page, limit, total, totalPage, hasNextPage: page < totalPage, hasPrevPage: page > 1 } };
+  return {
+    data: rows,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage,
+      hasNextPage: page < totalPage,
+      hasPrevPage: page > 1,
+    },
+  };
 };
 
 // A person's whole chat list, one page: every project they may chat on, the project with the newest
 // message first (projects nobody has written in yet come after, newest project first). Used by
 // `GET /chat/projects` and (merged with the staff chats) by `GET /chat/list` and the live `chat:chats` push, so both always show the same order.
 // `window` replaces page / limit with an exact slice (the merged chat list needs the first N of each source)
-export const listProjects = async (user: IChatUser, params: Record<string, any>, window?: { limit: number; skip: number }) => {
+export const listProjects = async (
+  user: IChatUser,
+  params: Record<string, any>,
+  window?: { limit: number; skip: number },
+) => {
   const pagination = paginationHelper.calculatePagination(params as any);
   const { page } = pagination;
   const limit = window?.limit ?? pagination.limit;
@@ -121,11 +151,18 @@ export const listProjects = async (user: IChatUser, params: Record<string, any>,
 
   const values: any[] = [user.id, user.relation_id];
   let search = "";
-  if (params.searchTerm) {
-    values.push(`%${String(params.searchTerm).trim().replace(/[%_\\]/g, "\\$&")}%`);
+
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    values.push(
+      `%${String(searchValue)
+        .trim()
+        .replace(/[%_\\]/g, "\\$&")}%`,
+    );
     search = ` AND (p.number ILIKE $${values.length} OR p.title ILIKE $${values.length})`;
   }
-  const having = String(params.unread) === "true" ? "HAVING SUM(v.unread) > 0" : "";
+  const having =
+    String(params.unread) === "true" ? "HAVING SUM(v.unread) > 0" : "";
   const visible = `
     SELECT c.project_id, p.created_at AS project_created_at, ${unreadSql("c.id", "$1")} AS unread,
            (SELECT MAX(m.created_at) FROM chat_messages m WHERE m.channel_id = c.id AND m.deleted_at IS NULL) AS last_at
@@ -143,9 +180,15 @@ export const listProjects = async (user: IChatUser, params: Record<string, any>,
       `,
       [...values, limit, skip],
     ),
-    query(`SELECT COUNT(*)::int AS total FROM (SELECT v.project_id FROM (${visible}) v GROUP BY v.project_id ${having}) x`, values),
+    query(
+      `SELECT COUNT(*)::int AS total FROM (SELECT v.project_id FROM (${visible}) v GROUP BY v.project_id ${having}) x`,
+      values,
+    ),
   ]);
 
-  const data = await projectListItems(user, rows.rows.map((r: any) => r.project_id));
+  const data = await projectListItems(
+    user,
+    rows.rows.map((r: any) => r.project_id),
+  );
   return paged(data, count.rows[0].total, page, limit);
 };

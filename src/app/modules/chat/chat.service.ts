@@ -69,7 +69,8 @@ const getChats = async (userId: string, params: Record<string, any>) =>
   listChats(await loadChatUser(userId), params);
 
 // Open one chat of any type: a project, a one-to-one staff chat or a staff group
-const getChatEntry = async (userId: string, type: string, id: string) => getChat(await loadChatUser(userId), type, id);
+const getChatEntry = async (userId: string, type: string, id: string) =>
+  getChat(await loadChatUser(userId), type, id);
 
 // My projects with their chats, most recent activity first
 const getProjects = async (userId: string, params: Record<string, any>) =>
