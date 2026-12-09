@@ -22,7 +22,7 @@ const hashToken = (token: string) =>
   crypto.createHash("sha256").update(token).digest("hex");
 
 const columns = `
-  u.id, u.name, u.email, u.phone_number, u.preferred_language::text AS preferred_language, u.is_active,
+  u.id, u.name, u.email, u.avatar, u.phone_number, u.preferred_language::text AS preferred_language, u.is_active,
   (u.password IS NOT NULL) AS has_password, u.last_login_at, u.portal_invited_at, u.created_at AS "createdAt",
   CASE WHEN NOT u.is_active THEN 'DEACTIVATED' WHEN u.password IS NULL THEN 'INVITED' ELSE 'ACTIVE' END AS state,
   json_build_object('id', r.id, 'name', r.name, 'type', r.type) AS relation
