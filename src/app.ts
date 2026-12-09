@@ -71,6 +71,7 @@ export const allowedOrigins = [
   "http://localhost:3002",
   "http://localhost:3003",
   "http://localhost:3004",
+  "https://betonherstel-crm.vercel.app",
 ];
 
 // Local network (development): 192.168.68.10 and 192.168.68.100-109, any port, http
