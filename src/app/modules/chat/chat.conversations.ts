@@ -4,9 +4,7 @@ import { isConnected } from "../../lib/realtime";
 import assertUuid from "../../utils/assertUuid";
 import { query, transaction } from "../../utils/db";
 import { paginationHelper } from "../../helpers/paginationHelper";
-import {
-  conversationItems,
-} from "./chat.conversations.list";
+import { conversationItems } from "./chat.conversations.list";
 import {
   employeeRoles,
   IChatChannel,
@@ -94,9 +92,11 @@ const getPeople = async (userId: string, params: Record<string, any>) => {
   );
   const values: any[] = [user.id, [...employeeRoles]];
   let search = "";
-  if (params.searchTerm) {
+
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
     values.push(
-      `%${String(params.searchTerm)
+      `%${String(searchValue)
         .trim()
         .replace(/[%_\\]/g, "\\$&")}%`,
     );
