@@ -94,9 +94,9 @@ const poolConfig = {
     rejectUnauthorized: false,
   },
   // Maximum number of clients in the pool. Supabase's pooler (Supavisor, session mode) only allows `pool_size`
-  // clients (often 15) and answers EMAXCONNSESSION above it, so stay below it: DB_POOL_MAX (default 10).
+  // clients (often 15) and answers EMAXCONNSESSION above it, so stay below it: DB_POOL_MAX (default 5).
   // With several server instances, each has its own pool: use floor(pool_size / instances).
-  max: Number(process.env.DB_POOL_MAX) || 10,
+  max: Number(process.env.DB_POOL_MAX) || 5,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
   keepAlive: true, // Keep connections alive
