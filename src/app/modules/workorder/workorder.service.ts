@@ -266,7 +266,7 @@ const checklistProgress = `
 `;
 
 const assigneesJson = `COALESCE((
-    SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'role', u.role) ORDER BY u.name)
+    SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'role', u.role, 'avatar', u.avatar) ORDER BY u.name)
     FROM work_order_assignees wa JOIN users u ON u.id = wa.user_id
     WHERE wa.work_order_id = w.id
   ), '[]'::json) AS assignees`;
@@ -638,7 +638,9 @@ const getMyWorkOrders = async (userId: string, params: Record<string, any>) => {
   let n = 2;
 
   if (String(params.include_done) !== "true") {
-    conditions.push(`w.status IN ('OPEN', 'IN_PROGRESS')`);
+    conditions.push(
+      `w.status IN ('OPEN', 'IN_PROGRESS', 'CHECKED', 'COMPLETED')`,
+    );
   }
   for (const [param, operator] of [
     ["from", ">="],
