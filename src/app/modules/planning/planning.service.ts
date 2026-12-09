@@ -72,7 +72,7 @@ const assertTimes = (startsAt: Date, endsAt: Date) => {
 // ---------------------------------------------------------------------------
 
 const assigneesJson = `COALESCE((
-    SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'role', u.role) ORDER BY u.name)
+    SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'role', u.role, 'avatar', u.avatar) ORDER BY u.name)
     FROM appointment_assignees aa JOIN users u ON u.id = aa.user_id
     WHERE aa.appointment_id = a.id
   ), '[]'::json) AS assignees`;
@@ -478,7 +478,7 @@ const getMySchedule = async (userId: string, params: Record<string, any>) => {
              ) END AS customer,
              CASE WHEN pj.id IS NULL THEN NULL ELSE json_build_object('id', pj.id, 'number', pj.number, 'title', pj.title) END AS project,
              COALESCE((
-               SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name)
+               SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'avatar', u.avatar) ORDER BY u.name)
                FROM appointment_assignees aa JOIN users u ON u.id = aa.user_id
                WHERE aa.appointment_id = a.id AND aa.user_id <> $3::uuid
              ), '[]'::json) AS colleagues,
