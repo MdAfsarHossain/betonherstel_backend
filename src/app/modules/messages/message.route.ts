@@ -6,19 +6,9 @@ import { MessageValidation } from "./messages.validation";
 const route = Router();
 
 // Beheerder, Kantoor and Uitvoerder all have messages ("Own messages and tasks" for field crew,
-// permission matrix section 3.2). Direct messages are private to sender and recipient.
+// permission matrix section 3.2). Direct messages now live in the chat module (/chat/conversations).
 // Comments on records and the email log are for the office only; the service enforces it.
 const internal = auth("SUPERADMIN", "ADMIN", "OFFICE", "FIELD");
-
-route.post(
-  "/direct",
-  internal,
-  validateRequest(MessageValidation.sendDirect),
-  MessageController.sendDirect,
-);
-route.get("/direct", internal, MessageController.getDirectMessages);
-route.post("/direct/read-all", internal, MessageController.markAllDirectRead);
-route.get("/direct/:id", internal, MessageController.getDirectMessage);
 
 route.post(
   "/comments",

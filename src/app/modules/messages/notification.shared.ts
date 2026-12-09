@@ -4,6 +4,7 @@ import { sendTemplatedEmail } from "../../utils/email/emailService";
 import { toLanguage } from "../../utils/i18n";
 import { recordLabelSql, recordWebPath, TRecordType } from "../../utils/records";
 import { emitToUser, unreadCountOf } from "../../lib/realtime";
+import { notificationTypes, TNotificationType } from "./notification.types";
 
 // What a notification looks like in the list and in the live push (one shape for both)
 export const notificationColumns = `
@@ -41,27 +42,9 @@ const pushNotification = async (userId: string, notificationId: string) => {
 // person should know about. It respects each user's settings (in the app and / or by email) and,
 // like automatic tasks, it **never throws**: a notification must never make the event fail.
 
-export const notificationTypes = [
-  "MESSAGE",
-  "MENTION",
-  "ACTION_ASSIGNED",
-  "NEW_INQUIRY",
-  "QUOTE_ACCEPTED",
-  "QUOTE_REJECTED",
-  "ASSIGNMENT_RESPONSE",
-  "PORTAL_MESSAGE",
-  "ASSIGNMENT_UPDATE",
-  "SUBSCRIPTION_UPDATE",
-  "CHAT_MESSAGE",
-  "SNELSTART_SYNC",
-  "APPOINTMENT_COMPLETED",
-  "APPOINTMENT_ASSIGNED",
-  "APPOINTMENT_RESCHEDULED",
-  "APPOINTMENT_CANCELLED",
-  "WORK_ORDER_ASSIGNED",
-  "WORK_ORDER_CHANGED",
-] as const;
-export type TNotificationType = (typeof notificationTypes)[number];
+// The list of kinds lives in notification.types.ts (the database enum "NotificationType" is made from it)
+export { notificationTypes };
+export type { TNotificationType };
 
 // What a user gets until they choose otherwise: everything in the app, nothing by email
 export const defaultPreference = { in_app: true, email: false };
@@ -140,8 +123,10 @@ export const notify = async (recipientIds: (string | null | undefined)[], n: INo
         );
       }
     }
-    // A failing email is logged by the email service and never fails the notification
-    await Promise.allSettled(emails);
+    // Emails go out in the background: the caller must not wait on the mail server (it can take
+    // seconds, or time out). A failing email is logged by the email service and never fails
+    // the notification; each one already has its own catch, so nothing is left unhandled.
+    void Promise.allSettled(emails);
     return made;
   } catch (error: any) {
     console.error("❌ Could not create the notification:", error?.message ?? error);

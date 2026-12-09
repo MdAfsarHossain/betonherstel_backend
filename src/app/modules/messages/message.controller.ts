@@ -11,60 +11,6 @@ const actorOf = (req: Request) => ({
   name: req.user.name,
 });
 
-const sendDirect = catchAsync(async (req: Request, res: Response) => {
-  const result = await MessageService.sendDirect(
-    pickValidFields(req.body, ["recipient_id", "subject", "body"]) as any,
-    actorOf(req),
-  );
-
-  sendResponse(res, {
-    statusCode: httpStatus.CREATED,
-    success: true,
-    message: "Message sent successfully",
-    data: result,
-  });
-});
-
-const getDirectMessages = catchAsync(async (req: Request, res: Response) => {
-  const result = await MessageService.getDirectMessages(
-    req.query,
-    actorOf(req),
-  );
-
-  sendResponse(res, {
-    statusCode: httpStatus.OK,
-    success: true,
-    message: "Messages fetched successfully",
-    meta: result.meta,
-    data: result.data,
-  });
-});
-
-const getDirectMessage = catchAsync(async (req: Request, res: Response) => {
-  const result = await MessageService.getDirectMessage(
-    req.params.id as string,
-    actorOf(req),
-  );
-
-  sendResponse(res, {
-    statusCode: httpStatus.OK,
-    success: true,
-    message: "Message fetched successfully",
-    data: result,
-  });
-});
-
-const markAllDirectRead = catchAsync(async (req: Request, res: Response) => {
-  const result = await MessageService.markAllDirectRead(actorOf(req));
-
-  sendResponse(res, {
-    statusCode: httpStatus.OK,
-    success: true,
-    message: "Messages marked as read",
-    data: result,
-  });
-});
-
 const createComment = catchAsync(async (req: Request, res: Response) => {
   const result = await MessageService.createComment(
     pickValidFields(req.body, ["entity", "body", "mentions"]) as any,
@@ -130,10 +76,6 @@ const getEmails = catchAsync(async (req: Request, res: Response) => {
 });
 
 export const MessageController = {
-  sendDirect,
-  getDirectMessages,
-  getDirectMessage,
-  markAllDirectRead,
   createComment,
   getComments,
   updateComment,

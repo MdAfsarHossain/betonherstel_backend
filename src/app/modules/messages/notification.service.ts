@@ -4,6 +4,7 @@ import { paginationHelper } from "../../helpers/paginationHelper";
 import assertUuid from "../../utils/assertUuid";
 import { query } from "../../utils/db";
 import { assertRecordType, recordLabelSql } from "../../utils/records";
+import { conversationUnread } from "../chat/chat.conversations.list";
 import { defaultPreference, notificationColumns, notificationTypes, pushUnreadCount } from "./notification.shared";
 
 // Notifications (SRS 4.16, FR-MSG-05): the in-app list of what happened that concerns you, and
@@ -26,7 +27,7 @@ const getNotifications = async (params: Record<string, any>, userId: string) => 
     if (types.some((t) => !(notificationTypes as readonly string[]).includes(t))) {
       throw new ApiError(httpStatus.BAD_REQUEST, `Type should be one of ${notificationTypes.join(", ")}!`);
     }
-    conditions.push(`n.type = ANY($${n++}::text[])`);
+    conditions.push(`n.type = ANY($${n++}::"NotificationType"[])`);
     values.push(types);
   }
   const where = conditions.join(" AND ");
@@ -44,16 +45,13 @@ const getNotifications = async (params: Record<string, any>, userId: string) => 
   };
 };
 
-// The red dots: unread notifications and unread direct messages
+// The red dots: unread notifications and unread staff chat messages (one-to-one and group chats)
 const getSummary = async (userId: string) => {
-  const result = await query(
-    `
-      SELECT (SELECT COUNT(*)::int FROM notifications WHERE user_id = $1::uuid AND read_at IS NULL) AS unread_notifications,
-             (SELECT COUNT(*)::int FROM messages WHERE kind = 'DIRECT' AND recipient_id = $1::uuid AND read_at IS NULL) AS unread_messages
-    `,
-    [userId],
-  );
-  return result.rows[0];
+  const [notifications, conversations] = await Promise.all([
+    query(`SELECT COUNT(*)::int AS n FROM notifications WHERE user_id = $1::uuid AND read_at IS NULL`, [userId]),
+    conversationUnread(userId),
+  ]);
+  return { unread_notifications: notifications.rows[0].n, unread_messages: conversations.unread };
 };
 
 const markRead = async (id: string, userId: string) => {
