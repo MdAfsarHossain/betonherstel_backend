@@ -252,11 +252,13 @@ const complete = async (userId: string, id: string, note: string | null | undefi
 // They are shared with the subcontractor (it is their own upload) and never with the customer:
 // whatever the form says, those two flags are fixed here
 const addFiles = async (userId: string, id: string, files: any[], fields: Record<string, any>) => {
+  const requestStarted = Date.now();
   const user = await loadUser(userId);
   const own = await loadOwn(user.relation_id, id);
   if (!["CONFIRMED", "COMPLETED"].includes(own.status)) {
     throw new ApiError(httpStatus.CONFLICT, "Files can be added once the assignment is confirmed, and until it is invoiced!");
   }
+  const filesStarted = Date.now();
   const saved = await ProjectService.addFiles(
     own.project_id,
     files,
@@ -264,7 +266,9 @@ const addFiles = async (userId: string, id: string, files: any[], fields: Record
     user.id,
     { assignmentId: id, defaultFolder: "DURING" },
   );
+  const notifyStarted = Date.now();
   await notifyOfficeAboutAssignment(id, `${user.name} added ${saved.length} file${saved.length === 1 ? "" : "s"} to assignment ${own.number}`, saved.map((f: any) => f.file_name).join(", "), user.id);
+  console.log(`⏱ sub-portal upload: checks ${filesStarted - requestStarted} ms, files ${notifyStarted - filesStarted} ms, notify ${Date.now() - notifyStarted} ms`);
   return saved.map(({ project_id, ...f }: any) => f);
 };
 
