@@ -153,7 +153,7 @@ Two-factor authentication is optional for everyone, admins included: each user t
 | `SNELSTART_SUBSCRIPTION_KEY` | The integration's key from the SnelStart developer portal |
 | `WEBSITE_ORIGINS` | Websites allowed to post the public inquiry form from a browser (empty = any) |
 | `TRUST_PROXY` | Number of proxies in front of the server (`1` on Render; `0` if reachable directly) |
-| `DB_POOL_MAX`, `DIRECT_POOL_MAX` | Connection pool sizes (see [Deploying](#deploying-render--supabase)) |
+| `DB_POOL_MAX`, `DIRECT_POOL_MAX` | Connection pool sizes, defaults 5 and 2 (see [Deploying](#deploying-render--supabase)) |
 | `FIREBASE_SERVICE_ACCOUNT` | FCM service-account JSON (plain or base64). Push is off without it |
 
 ---
