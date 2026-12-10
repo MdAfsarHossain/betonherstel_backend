@@ -890,6 +890,7 @@ export const initDatabase = async () => {
         ('nieuw',             'Nieuw',             'New',                 'NEW',  '#2563eb', 10, true),
         ('in_behandeling',    'In behandeling',    'In progress',         'OPEN', '#d97706', 20, false),
         ('schouw_gepland',    'Schouw gepland',    'Inspection planned',  'OPEN', '#7c3aed', 30, true),
+        ('schouw_uitgevoerd', 'Schouw uitgevoerd', 'Inspection completed', 'OPEN', '#0d9488', 35, true),
         ('offerte_verstuurd', 'Offerte verstuurd', 'Quotation sent',      'OPEN', '#0891b2', 40, true),
         ('gewonnen',          'Gewonnen',          'Won',                 'WON',  '#16a34a', 50, true),
         ('verloren',          'Verloren',          'Lost',                'LOST', '#dc2626', 60, true)
