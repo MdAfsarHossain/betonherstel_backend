@@ -1304,6 +1304,19 @@ const changeStatus = async (
       actorId,
       { description: clean(payload.reason) },
     );
+
+    // A finished site inspection moves its inquiry on to "Schouw uitgevoerd"
+    if (
+      payload.status === "COMPLETED" &&
+      current.type === "INSPECTION" &&
+      current.inquiry_id
+    ) {
+      await InquiryService.moveStatusFromInspection(
+        client,
+        current.inquiry_id,
+        actorId,
+      );
+    }
   });
 
   const changed = await getAppointmentById(id);
