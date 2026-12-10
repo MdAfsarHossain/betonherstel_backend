@@ -1205,6 +1205,21 @@ const moveStatusFromPlanning = async (
     onlyForward: true,
   });
 
+// Called by the planning module when a site inspection is completed: a new or open inquiry
+// moves to "Schouw uitgevoerd". Never reopens a closed inquiry, and never moves one back from
+// a later step such as "Offerte verstuurd".
+const moveStatusFromInspection = async (
+  client: any,
+  inquiryId: string,
+  actorId: string | null,
+) =>
+  applyStatusChange(client, inquiryId, "schouw_uitgevoerd", {
+    actorId,
+    silent: true,
+    onlyFromKinds: ["NEW", "OPEN"],
+    onlyForward: true,
+  });
+
 // ---------------------------------------------------------------------------
 // Photos and files (FR-REQ-02)
 // ---------------------------------------------------------------------------
@@ -1412,6 +1427,7 @@ export const InquiryService = {
   changeStatus,
   moveStatusFromQuote,
   moveStatusFromPlanning,
+  moveStatusFromInspection,
   addPhotos,
   deletePhoto,
   addNote,
