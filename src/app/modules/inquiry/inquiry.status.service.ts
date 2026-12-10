@@ -8,7 +8,7 @@ import toKey from "../../utils/toKey";
 import { ICreateStatus, IUpdateStatus } from "./inquiry.interface";
 
 // Configurable inquiry statuses (FR-REQ-03). The defaults are Nieuw, In
-// behandeling, Schouw gepland, Offerte verstuurd, Gewonnen and Verloren; the
+// behandeling, Schouw gepland, Schouw uitgevoerd, Offerte verstuurd, Gewonnen and Verloren; the
 // Beheerder can rename, recolour and reorder them and add more.
 
 const statusColumns = `
