@@ -227,7 +227,7 @@ Errors: `{ "success": false, "message": "…", "errorMessages": [{ "path": "", "
 | `/invoices`, `/purchase-orders`, `/supplier-invoices` | Sales and purchasing |
 | `/subcontract-assignments` | Work given to subcontractors |
 | `/contracts` | Maintenance subscriptions and direct debit |
-| `/actions`, `/messages`, `/notifications` | Tasks, comments, notifications |
+| `/actions`, `/messages`, `/notifications` | Tasks, comments, notifications (customers and subcontractors have their own list too: `/notifications`, `/notifications/summary`, read / delete) |
 | `/chat` | Project chat and staff chat (`/chat/list`, `/chat/conversations`, `/chat/channels/:id/messages`) |
 | `/dashboard`, `/settings` | Overview and company settings |
 | `/portal`, `/customer-portal` | Customer self-service and the office side |
