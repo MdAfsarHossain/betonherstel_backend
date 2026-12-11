@@ -4,7 +4,7 @@ import config from "../../../config";
 import ApiError from "../../errors/ApiError";
 import { paginationHelper } from "../../helpers/paginationHelper";
 import { S3Uploader } from "../../lib/S3Uploader";
-import { query, transaction } from "../../utils/db";
+import { afterCommit, query, transaction } from "../../utils/db";
 import assertUuid from "../../utils/assertUuid";
 import { buildUpdate } from "../../utils/sqlBuilders";
 import normalizePostcode from "../../utils/normalizePostcode";
@@ -15,7 +15,7 @@ import { TLanguage, toLanguage } from "../../utils/i18n";
 import { amsterdamToday } from "../../utils/dates";
 import { createAutomaticAction } from "../actions/actions.shared";
 import { MessageService } from "../messages/message.service";
-import { notify, officeUserIds } from "../messages/notification.shared";
+import { notify, notifyPortal, officeUserIds } from "../messages/notification.shared";
 import { RelationService } from "../relation/relation.service";
 import { SettingsService } from "../settings/settings.service";
 import { InquiryStatusService } from "./inquiry.status.service";
@@ -1141,6 +1141,19 @@ const applyStatusChange = async (
     },
     client,
   );
+
+  // The customer sees the new status in their portal (not the automatic "in progress" move: that is
+  // only the office opening the inquiry). Sent once the change is committed.
+  if (status.key !== "in_behandeling") {
+    afterCommit(() =>
+      notifyPortal(inquiry.relation_id, "CUSTOMER", {
+        type: "INQUIRY_STATUS",
+        title: `Your inquiry ${inquiry.reference}: ${status.label_en}`,
+        entity: { type: "inquiry", id },
+        actorId: options.actorId,
+      }),
+    );
+  }
 
   return true;
 };

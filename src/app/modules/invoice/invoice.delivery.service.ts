@@ -7,6 +7,7 @@ import { sendTemplatedEmail } from "../../utils/email/emailService";
 import { formatDate, formatMoney } from "../../utils/formatters";
 import { toLanguage } from "../../utils/i18n";
 import { fromCents, toCents } from "../../utils/money";
+import { notifyPortal } from "../messages/notification.shared";
 import { SettingsService } from "../settings/settings.service";
 import { InvoicePaymentService } from "./invoice.payment.service";
 import { clean, logInvoiceEvent, readInvoice, todaySql } from "./invoice.shared";
@@ -104,6 +105,14 @@ const sendInvoice = async (id: string, emailOverride: string | undefined, actorI
     );
   });
 
+  await notifyPortal(inv.relation_id, "CUSTOMER", {
+    type: isCredit ? "CREDIT_NOTE_ISSUED" : "INVOICE_ISSUED",
+    title: isCredit ? `New credit note ${inv.number}` : `New invoice ${inv.number}`,
+    body: isCredit ? `Credit of ${formatMoney(Math.abs(inv.total), language)}` : `${formatMoney(inv.total, language)}, due ${formatDate(`${inv.due_date}T12:00:00Z`, language)}`,
+    entity: { type: "invoice", id: inv.id },
+    actorId,
+  });
+
   return { sent_to: to, payment_link: isCredit ? null : link };
 };
 
@@ -179,6 +188,14 @@ const sendReminder = async (id: string, options: { daysAfterDue: number | null; 
       actorId,
       { metadata: { days_after_due: options.daysAfterDue } },
     );
+  });
+
+  await notifyPortal(inv.relation_id, "CUSTOMER", {
+    type: "INVOICE_REMINDER",
+    title: `Payment reminder for invoice ${inv.number}`,
+    body: `${formatMoney(fromCents(outstandingCents), language)} is still open`,
+    entity: { type: "invoice", id: inv.id },
+    actorId,
   });
 
   return { sent: true as const, sent_to: to };

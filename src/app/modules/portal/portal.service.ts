@@ -3,6 +3,7 @@ import ApiError from "../../errors/ApiError";
 import { paginationHelper } from "../../helpers/paginationHelper";
 import assertUuid from "../../utils/assertUuid";
 import { addDays, amsterdamToday, isValidDay } from "../../utils/dates";
+import { unreadCountOf } from "../../lib/realtime";
 import { query } from "../../utils/db";
 import { chatUnreadByProject } from "../chat/chat.shared";
 import { ChatService } from "../chat/chat.service";
@@ -794,7 +795,7 @@ const addInquiryPhotos = async (userId: string, id: string, files: any[]) => {
 const getHome = async (userId: string) => {
   const user = await loadPortalUser(userId);
   const rel = user.relation_id;
-  const [quotes, projects, appointments, invoices, unread] = await Promise.all([
+  const [quotes, projects, appointments, invoices, unread, notifications] = await Promise.all([
     query(
       `SELECT ${quoteListColumns} FROM quotes q WHERE ${quoteScope} AND q.status = 'SENT' AND q.valid_until >= ${todaySql} ORDER BY q.valid_until ASC LIMIT 5`,
       [rel],
@@ -812,6 +813,7 @@ const getHome = async (userId: string) => {
       [rel],
     ),
     ChatService.getUnreadSummary(user.id),
+    unreadCountOf(user.id),
   ]);
   return {
     open_quotations: quotes.rows,
@@ -821,6 +823,7 @@ const getHome = async (userId: string) => {
     upcoming_appointments: appointments.rows.map(shapeAppointment),
     open_invoices: invoices.rows,
     unread_messages: unread.unread,
+    unread_notifications: notifications,
   };
 };
 

@@ -17,7 +17,7 @@ import normalizePostcode from "../../utils/normalizePostcode";
 import { assignableRoles } from "../planning/planning.interface";
 import { ProjectService } from "../project/project.service";
 import { RelationService } from "../relation/relation.service";
-import { notify } from "../messages/notification.shared";
+import { notify, notifyPortal } from "../messages/notification.shared";
 import { SettingsService } from "../settings/settings.service";
 import {
   IActor,
@@ -2435,12 +2435,14 @@ const sendToCustomer = async (
     sentBy: actorId,
   });
 
+  let customerRelationId: string | null = null;
   await transaction(async (client) => {
     await client.query(
       `UPDATE work_orders SET sent_to_customer_at = CURRENT_TIMESTAMP, sent_to = $2 WHERE id = $1::uuid`,
       [id, to],
     );
     const project = await projectContext(client, w.project_id);
+    customerRelationId = project.relation_id;
     await logWorkOrderEvent(
       client,
       { id },
@@ -2449,6 +2451,14 @@ const sendToCustomer = async (
       `Work order ${w.number} sent to ${to}`,
       actorId,
     );
+  });
+
+  await notifyPortal(customerRelationId, "CUSTOMER", {
+    type: "WORK_ORDER_SENT",
+    title: `Work order ${w.number} is ready`,
+    body: w.project_title,
+    entity: { type: "work_order", id },
+    actorId,
   });
 
   return getWorkOrderById(id);

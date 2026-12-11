@@ -39,7 +39,7 @@ import { buildQuotePdf } from "./quote.pdf";
 import { QuoteTemplateService } from "./quote.template.service";
 import { fromCents, toCents } from "../../utils/money";
 import { MessageService } from "../messages/message.service";
-import { notifyAboutQuote } from "../messages/notification.shared";
+import { notifyAboutQuote, notifyPortal } from "../messages/notification.shared";
 import { inviteCustomerAfterQuote } from "../portal/portal.autoinvite";
 import { TRelationEventType } from "../relation/relation.interface";
 
@@ -1193,6 +1193,17 @@ const sendQuote = async (id: string, input: ISendQuote, actorId: string) => {
       client,
     );
   });
+
+  // The customer sees it in their portal notifications (only when it really went to them)
+  if (sendEmailFlag) {
+    await notifyPortal(prepared.quote.relation_id, "CUSTOMER", {
+      type: "QUOTE_SENT",
+      title: `New quotation ${displayNumber(prepared.quote)}`,
+      body: prepared.quote.title,
+      entity: { type: "quote", id },
+      actorId,
+    });
+  }
 
   // Step 4: the customer's first quotation also brings the invitation to the portal (when they have no
   // account yet). It never fails the sending: the result only says what happened.

@@ -11,7 +11,7 @@ import { buildIcs } from "../../utils/ical";
 import normalizePostcode from "../../utils/normalizePostcode";
 import { navigationUrl } from "../../utils/navigation";
 import { InquiryService } from "../inquiry/inquiry.service";
-import { notify, officeUserIds } from "../messages/notification.shared";
+import { notify, notifyPortal, officeUserIds } from "../messages/notification.shared";
 import { RelationService } from "../relation/relation.service";
 import { SettingsService } from "../settings/settings.service";
 import {
@@ -761,6 +761,27 @@ const notifyCancelled = async (
   }
 };
 
+// Tells the customer's portal users about an appointment at their place (planned, moved, cancelled). Internal
+// appointments are never shown to a customer. Called AFTER the change is saved; it never throws.
+const notifyCustomer = async (
+  appointment: any,
+  kind: "APPOINTMENT_SCHEDULED" | "APPOINTMENT_RESCHEDULED" | "APPOINTMENT_CANCELLED",
+  actorId: string | null,
+  extra?: string | null,
+) => {
+  if (!appointment.relation_id || appointment.type === "INTERNAL") return;
+  const label = appointmentTypeLabels[appointment.type as TAppointmentType].EN;
+  const verb =
+    kind === "APPOINTMENT_SCHEDULED" ? "planned" : kind === "APPOINTMENT_RESCHEDULED" ? "moved" : "cancelled";
+  await notifyPortal(appointment.relation_id, "CUSTOMER", {
+    type: kind,
+    title: `${label} ${verb}: ${appointment.title}`,
+    body: [describeWhen(appointment), extra].filter(Boolean).join(" · "),
+    entity: { type: "appointment", id: appointment.id },
+    actorId,
+  });
+};
+
 const createAppointment = async (
   input: ICreateAppointment,
   actorId: string,
@@ -982,6 +1003,7 @@ const createAppointment = async (
   const created = await getAppointmentById(appointmentId);
   // Everyone put on it is told (FR-PLAN: the crew sees it in their notifications)
   await notifyAssigned(created, assigneeIds, actorId);
+  await notifyCustomer(created, "APPOINTMENT_SCHEDULED", actorId);
   // Crew planned on a project join its internal chat: their chat list updates live
   await announceProject(created.project_id, { includeCrewLoss: true });
   return confirmation ? { ...created, confirmation } : created;
@@ -1262,6 +1284,7 @@ const updateAppointment = async (
       movedFrom,
       actorId,
     );
+    await notifyCustomer(updated, "APPOINTMENT_RESCHEDULED", actorId, `Was: ${describeWhen(movedFrom)}`);
   }
   // The crew on the project (before and after the change) see their chat list update live
   await announceProject(projectBefore, { includeCrewLoss: true });
@@ -1323,6 +1346,7 @@ const changeStatus = async (
   // The people on it hear that it will not happen
   if (payload.status === "CANCELLED") {
     await notifyCancelled(changed, clean(payload.reason) ?? null, actorId);
+    await notifyCustomer(changed, "APPOINTMENT_CANCELLED", actorId, clean(payload.reason) ? `Reason: ${clean(payload.reason)}` : null);
   }
   // A cancelled appointment no longer puts its crew in the project's chat
   await announceProject(changed.project_id, { includeCrewLoss: true });

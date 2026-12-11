@@ -23,6 +23,7 @@ import {
 import { IQuoteSectionInput } from "../quote/quote.interface";
 import { MessageService } from "../messages/message.service";
 import { QuoteService } from "../quote/quote.service";
+import { notifyPortal } from "../messages/notification.shared";
 import { RelationService } from "../relation/relation.service";
 import { SettingsService } from "../settings/settings.service";
 import {
@@ -1142,8 +1143,10 @@ const changeStatus = async (
 ) => {
   const target = await getStatusByKey(payload.status);
 
+  let changed: { relation_id: string; number: string } | null = null;
   await transaction(async (client) => {
     const project = await lockProject(client, id);
+    changed = { relation_id: project.relation_id, number: project.number };
 
     if (project.status_id === target.id) {
       throw new ApiError(
@@ -1194,6 +1197,16 @@ const changeStatus = async (
       client,
     );
   });
+
+  const done = changed as { relation_id: string; number: string } | null;
+  if (done) {
+    await notifyPortal(done.relation_id, "CUSTOMER", {
+      type: "PROJECT_STATUS",
+      title: `Project ${done.number}: ${target.label_en}`,
+      entity: { type: "project", id },
+      actorId,
+    });
+  }
 
   return getProjectById(id);
 };

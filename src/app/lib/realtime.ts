@@ -20,7 +20,7 @@ import { query } from "../utils/db";
 //    or { "event": "error", "data": { "message": "Unauthorized" } } and closes with code 4401.
 // 2. Listen. Events are sent to one person only (never broadcast):
 //      notification:new     { notification, unread_notifications }   a notification was just saved for you
-//      notification:unread  { unread_notifications }                 your unread count changed (employees)
+//      notification:unread  { unread_notifications }                 your unread count changed
 //      chat:message / chat:message_edited / chat:message_deleted / chat:unread / chat:channels_changed
 //                                                                    the project chat (see modules/chat)
 // 3. The client sends nothing else except { "event": "ping" } (answered with "pong"), because a browser
@@ -40,8 +40,8 @@ const MAX_CONNECTIONS_PER_USER = 10;
 const FLOOD_FRAMES = 30;
 const FLOOD_WINDOW_MS = 10_000;
 
-// Notifications are for employees. Customers and subcontractors may connect too, but only for the
-// project chat they are members of (chat events are sent per person, see chat.service.ts).
+// Employees get everything. Customers and subcontractors may connect too: for the project chat they
+// are members of (chat events are sent per person, see chat.service.ts) and for their notifications.
 const employeeRoles = ["SUPERADMIN", "ADMIN", "OFFICE", "FIELD"];
 const connectRoles = [...employeeRoles, "CUSTOMER", "SUBCONTRACTOR"];
 
@@ -218,10 +218,9 @@ const authenticate = async (ws: IClient, rawToken: unknown) => {
     if (payload.exp) closeWhenExpired(ws, payload.exp * 1000);
 
     send(ws, "auth:ok", { employee: ws.employee });
-    if (ws.employee)
-      send(ws, "notification:unread", {
-        unread_notifications: await unreadCountOf(user.id),
-      });
+    send(ws, "notification:unread", {
+      unread_notifications: await unreadCountOf(user.id),
+    });
     // e.g. the chat sends this person's whole chat list now (to this connection only)
     if (onLogin) await Promise.resolve(onLogin(user.id, (event, data) => send(ws, event, data))).catch(() => undefined);
     // the person just came online (their first connection): e.g. the chat tells the people looking at a channel

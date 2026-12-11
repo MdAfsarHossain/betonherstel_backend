@@ -5,20 +5,23 @@ import { NotificationController } from "./notification.controller";
 import { NotificationValidation } from "./messages.validation";
 const route = Router();
 
-// Every employee has their own notifications and their own settings
+// Everyone has their own notifications; only employees have settings
 const internal = auth("SUPERADMIN", "ADMIN", "OFFICE", "FIELD");
+// The list, the unread count and reading / deleting also work for customers and subcontractors:
+// every query only touches the rows of the person who is logged in
+const anyUser = auth("SUPERADMIN", "ADMIN", "OFFICE", "FIELD", "CUSTOMER", "SUBCONTRACTOR");
 
-route.get("/", internal, NotificationController.getNotifications);
+route.get("/", anyUser, NotificationController.getNotifications);
 
 // Static paths before /:id
-route.get("/summary", internal, NotificationController.getSummary);
+route.get("/summary", anyUser, NotificationController.getSummary);
 route.get("/preferences", internal, NotificationController.getPreferences);
 route.put("/preferences", internal, validateRequest(NotificationValidation.setPreferences), NotificationController.setPreferences);
-route.post("/read-all", internal, NotificationController.markAllRead);
-route.post("/read-record", internal, validateRequest(NotificationValidation.readEntity), NotificationController.markRecordRead);
-route.delete("/read", internal, NotificationController.clearRead);
+route.post("/read-all", anyUser, NotificationController.markAllRead);
+route.post("/read-record", anyUser, validateRequest(NotificationValidation.readEntity), NotificationController.markRecordRead);
+route.delete("/read", anyUser, NotificationController.clearRead);
 
-route.post("/:id/read", internal, NotificationController.markRead);
-route.delete("/:id", internal, NotificationController.deleteNotification);
+route.post("/:id/read", anyUser, NotificationController.markRead);
+route.delete("/:id", anyUser, NotificationController.deleteNotification);
 
 export const NotificationRoute = route;

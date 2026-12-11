@@ -1,6 +1,6 @@
 import z from "zod";
 import { recordTypes } from "../../utils/records";
-import { notificationTypes } from "./notification.shared";
+import { employeeNotificationTypes } from "./notification.types";
 
 const uuid = (label: string) =>
   z.string().uuid({ message: `Invalid ${label}!` });
@@ -49,8 +49,8 @@ const setPreferences = z.object({
       .array(
         z
           .object({
-            type: z.enum(notificationTypes, {
-              error: `Type should be one of ${notificationTypes.join(", ")}!`,
+            type: z.enum(employeeNotificationTypes as [string, ...string[]], {
+              error: `Type should be one of ${employeeNotificationTypes.join(", ")}!`,
             }),
             in_app: z.boolean().optional(),
             email: z.boolean().optional(),

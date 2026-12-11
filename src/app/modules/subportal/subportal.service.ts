@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import ApiError from "../../errors/ApiError";
 import { paginationHelper } from "../../helpers/paginationHelper";
 import assertUuid from "../../utils/assertUuid";
+import { unreadCountOf } from "../../lib/realtime";
 import { query } from "../../utils/db";
 import { detectFileType } from "../../utils/fileType";
 import { ChatService } from "../chat/chat.service";
@@ -392,7 +393,7 @@ const getInvoiceFile = async (userId: string, id: string) => {
 const getHome = async (userId: string) => {
   const user = await loadUser(userId);
   const rel = user.relation_id;
-  const [counts, awaiting, active, toInvoice, messages] = await Promise.all([
+  const [counts, awaiting, active, toInvoice, messages, notifications] = await Promise.all([
     query(
       `
         SELECT COUNT(*) FILTER (WHERE status = 'SENT')::int AS awaiting_answer,
@@ -412,6 +413,7 @@ const getHome = async (userId: string) => {
       [rel],
     ),
     ChatService.getUnreadSummary(user.id),
+    unreadCountOf(user.id),
   ]);
   return {
     counts: counts.rows[0],
@@ -419,6 +421,7 @@ const getHome = async (userId: string) => {
     in_progress: await withChatUnread(user, active.rows),
     ready_to_invoice: await withChatUnread(user, toInvoice.rows),
     unread_messages: messages.unread,
+    unread_notifications: notifications,
   };
 };
 

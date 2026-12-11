@@ -49,7 +49,7 @@ export type { TNotificationType };
 // What a user gets until they choose otherwise: everything in the app, nothing by email
 export const defaultPreference = { in_app: true, email: false };
 
-const internalRoles = ["SUPERADMIN", "ADMIN", "OFFICE", "FIELD"];
+const recipientRoles = ["SUPERADMIN", "ADMIN", "OFFICE", "FIELD", "CUSTOMER", "SUBCONTRACTOR"];
 const staffRoles = ["SUPERADMIN", "ADMIN", "OFFICE"];
 
 export interface INotification {
@@ -81,11 +81,11 @@ export const notify = async (recipientIds: (string | null | undefined)[], n: INo
     const ids = [...new Set(recipientIds.filter((id): id is string => !!id && id !== n.actorId))];
     if (ids.length === 0) return 0;
 
-    // Only active employees
+    // Only active people: employees, and customers / subcontractors (the portal kinds of notification)
     const users = await query(
       `SELECT id, name, email, preferred_language FROM users
        WHERE id = ANY($1::uuid[]) AND is_active AND status = 'ACTIVE' AND role::text = ANY($2::text[])`,
-      [ids, internalRoles],
+      [ids, recipientRoles],
     );
     if (users.rows.length === 0) return 0;
     const prefs = await query(`SELECT user_id, in_app, email FROM notification_preferences WHERE user_id = ANY($1::uuid[]) AND type = $2`, [
@@ -130,6 +130,23 @@ export const notify = async (recipientIds: (string | null | undefined)[], n: INo
     return made;
   } catch (error: any) {
     console.error("❌ Could not create the notification:", error?.message ?? error);
+    return 0;
+  }
+};
+
+// The active portal users of a customer or subcontractor relation
+export const portalUserIds = async (relationId: string | null | undefined, role: "CUSTOMER" | "SUBCONTRACTOR"): Promise<string[]> => {
+  if (!relationId) return [];
+  const result = await query(`SELECT id FROM users WHERE relation_id = $1::uuid AND role::text = $2 AND is_active AND status = 'ACTIVE'`, [relationId, role]);
+  return result.rows.map((r: any) => r.id);
+};
+
+// Tells the portal users of a customer or subcontractor about something (like `notify`, it never throws)
+export const notifyPortal = async (relationId: string | null | undefined, role: "CUSTOMER" | "SUBCONTRACTOR", n: INotification): Promise<number> => {
+  try {
+    return await notify(await portalUserIds(relationId, role), n);
+  } catch (error: any) {
+    console.error("❌ Could not notify the portal users:", error?.message ?? error);
     return 0;
   }
 };
