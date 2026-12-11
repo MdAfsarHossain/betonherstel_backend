@@ -39,7 +39,10 @@ import { buildQuotePdf } from "./quote.pdf";
 import { QuoteTemplateService } from "./quote.template.service";
 import { fromCents, toCents } from "../../utils/money";
 import { MessageService } from "../messages/message.service";
-import { notifyAboutQuote, notifyPortal } from "../messages/notification.shared";
+import {
+  notifyAboutQuote,
+  notifyPortal,
+} from "../messages/notification.shared";
 import { inviteCustomerAfterQuote } from "../portal/portal.autoinvite";
 import { TRelationEventType } from "../relation/relation.interface";
 
@@ -1133,7 +1136,7 @@ const sendQuote = async (id: string, input: ISendQuote, actorId: string) => {
           title: quote.title,
           total: formatMoney(quote.total_incl_vat, language),
           valid_until: formatDate(`${quote.valid_until}T12:00:00Z`, language),
-          link: `${config.frontend_url}/portal/quotes/${id}`,
+          link: `${config.frontend_url}/portal/quotations/${id}`,
         },
         attachments: [
           {
