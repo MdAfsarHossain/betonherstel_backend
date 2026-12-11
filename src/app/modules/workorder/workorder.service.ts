@@ -392,7 +392,7 @@ const getMyWorkOrderById = async (userId: string, id: string) => {
              ) AS customer,
              CASE WHEN a.id IS NULL THEN NULL ELSE json_build_object('id', a.id, 'starts_at', a.starts_at, 'ends_at', a.ends_at, 'all_day', a.all_day) END AS appointment,
              COALESCE((
-               SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name)
+               SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'avatar', u.avatar) ORDER BY u.name)
                FROM work_order_assignees wa JOIN users u ON u.id = wa.user_id
                WHERE wa.work_order_id = w.id AND wa.user_id <> $1::uuid
              ), '[]'::json) AS colleagues
