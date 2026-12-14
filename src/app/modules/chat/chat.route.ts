@@ -80,7 +80,7 @@ route.post(
   "/channels/:id/messages",
   everyone,
   sendLimiter,
-  fileUploader.files,
+  fileUploader.chatFiles,
   validateRequest(ChatValidation.sendMessage),
   ChatController.sendMessage,
 );

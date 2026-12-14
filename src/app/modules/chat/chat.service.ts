@@ -423,13 +423,13 @@ const sendMessage = async (
 
   if (fileList.length > 0) {
     try {
-      // Same checks as every project file (real type from the bytes, 10 MB). Never "shared": only this channel sees it.
+      // Same checks as every project file (real type from the bytes, 10 MB; a video up to 50 MB). Never "shared": only this channel sees it.
       await ProjectService.addFiles(
         channel.project_id as string,
         fileList,
         { folder: "GENERAL" },
         user.id,
-        { chatMessageId: messageId },
+        { chatMessageId: messageId, allowVideo: true },
       );
     } catch (error) {
       // No message is left behind without the files it was sent with

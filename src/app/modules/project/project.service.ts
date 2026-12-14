@@ -9,7 +9,7 @@ import assertUuid from "../../utils/assertUuid";
 import { logAudit } from "../../utils/audit";
 import { isValidDay } from "../../utils/dates";
 import { query, transaction } from "../../utils/db";
-import { detectFileType } from "../../utils/fileType";
+import { detectFileType, detectVideoType } from "../../utils/fileType";
 import { fromCents, toCents } from "../../utils/money";
 import normalizePostcode from "../../utils/normalizePostcode";
 import { resolveServiceTypeId } from "../../utils/serviceTypes";
@@ -41,6 +41,7 @@ import { TRelationEventType } from "../relation/relation.interface";
 
 const MAX_FILES_PER_PROJECT = 500;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const customerTypes = ["PRIVATE", "BUSINESS", "VVE"];
 const staffRoles = ["SUPERADMIN", "ADMIN", "OFFICE"];
 
@@ -1620,6 +1621,7 @@ const addFiles = async (
     assignmentId?: string;
     chatMessageId?: string;
     defaultFolder?: string;
+    allowVideo?: boolean;
   } = {},
 ) => {
   assertUuid(projectId, "project id");
@@ -1665,19 +1667,24 @@ const addFiles = async (
     if (!file.buffer || file.buffer.length === 0) {
       throw new ApiError(httpStatus.BAD_REQUEST, `${name}: the file is empty!`);
     }
-    if (file.buffer.length > MAX_FILE_BYTES) {
+    const video = options.allowVideo ? detectVideoType(file.buffer) : null;
+    if (file.buffer.length > (video ? MAX_VIDEO_BYTES : MAX_FILE_BYTES)) {
       throw new ApiError(
         httpStatus.BAD_REQUEST,
-        `${name}: the file is larger than 10 MB!`,
+        `${name}: the file is larger than ${video ? 50 : 10} MB!`,
       );
     }
-    const type = detectFileType(file.buffer);
+    const type = video ?? detectFileType(file.buffer);
     if (!type) {
       throw new ApiError(
         httpStatus.BAD_REQUEST,
-        `${name}: only JPEG, PNG, WebP and PDF files are allowed!`,
+        options.allowVideo
+          ? `${name}: only JPEG, PNG, WebP, PDF, MP4, MOV, 3GP and WebM files are allowed!`
+          : `${name}: only JPEG, PNG, WebP and PDF files are allowed!`,
       );
     }
+    // S3 serves the file with this type, so it must be the real one, not what the client claimed
+    if (video) file.mimetype = type.mime;
     return { file, name, mime: type.mime };
   });
 
