@@ -17,8 +17,6 @@ const checkSupabase = async () => {
   // keys are not JWTs: Supabase answers 401 when they are sent as a Bearer token, so only `apikey` is used.
   const bearer = auth_token || (api_key.startsWith("eyJ") ? api_key : null);
 
-  console.log(bearer);
-
   const started = Date.now();
   const response = await fetch(`${url}/rest/v1/healthcheck?select=id&limit=1`, {
     headers: {
