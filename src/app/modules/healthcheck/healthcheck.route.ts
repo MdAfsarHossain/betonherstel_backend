@@ -19,3 +19,9 @@ const healthcheckLimiter = rateLimit({
 route.get("/", healthcheckLimiter, HealthcheckController.checkDatabase);
 
 export const HealthcheckRoute = route;
+
+// Server liveness for Render and uptime monitors. No limiter: it touches nothing but the process.
+const liveness = Router();
+liveness.get("/", HealthcheckController.checkServer);
+
+export const LivenessRoute = liveness;
