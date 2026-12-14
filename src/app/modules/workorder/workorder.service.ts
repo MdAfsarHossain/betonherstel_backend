@@ -642,6 +642,34 @@ const getMyWorkOrders = async (userId: string, params: Record<string, any>) => {
       `w.status IN ('OPEN', 'IN_PROGRESS', 'CHECKED', 'COMPLETED')`,
     );
   }
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    const term = String(
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
+    )
+      .trim()
+      .replace(/[\\%_]/g, "\\$&");
+    conditions.push(
+      `(w.number ILIKE $${n} OR w.title ILIKE $${n} OR p.title ILIKE $${n} OR p.number ILIKE $${n} OR r.name ILIKE $${n} OR w.city ILIKE $${n} OR w.street ILIKE $${n})`,
+    );
+    values.push(`%${term}%`);
+    n++;
+  }
+  if (params.status) {
+    const statuses = asList(params.status).map((s) => s.toUpperCase());
+    if (
+      statuses.some(
+        (s) => !(workOrderStatuses as readonly string[]).includes(s),
+      )
+    ) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Status should be OPEN, IN_PROGRESS, COMPLETED or CHECKED!",
+      );
+    }
+    conditions.push(`w.status = ANY($${n++}::"WorkOrderStatus"[])`);
+    values.push(statuses);
+  }
   for (const [param, operator] of [
     ["from", ">="],
     ["to", "<="],
