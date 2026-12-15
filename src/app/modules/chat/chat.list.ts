@@ -32,7 +32,7 @@ const visibilityRule = (user: IChatUser) => {
 export const readOnlySql = `(p.closed_at IS NOT NULL AND p.closed_at < CURRENT_TIMESTAMP - interval '30 days')`;
 
 // ---------------------------------------------------------------------------
-// Lists
+// Lists.
 // ---------------------------------------------------------------------------
 
 export const channelRows = async (user: IChatUser, projectIds: string[]) => {
