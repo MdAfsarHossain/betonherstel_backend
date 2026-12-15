@@ -3,7 +3,9 @@ import httpStatus from "http-status";
 import ApiError from "../../errors/ApiError";
 import { paginationHelper } from "../../helpers/paginationHelper";
 import assertUuid from "../../utils/assertUuid";
+import { unreadCountOf } from "../../lib/realtime";
 import { query } from "../../utils/db";
+import { isValidDay } from "../../utils/dates";
 import { detectFileType } from "../../utils/fileType";
 import { ChatService } from "../chat/chat.service";
 import { chatUnreadByProject } from "../chat/chat.shared";
@@ -310,13 +312,42 @@ const readInvoice = async (relationId: string, id: string) => {
 const getInvoices = async (userId: string, params: Record<string, any>) => {
   const user = await loadUser(userId);
   const { page, limit, skip } = paginationHelper.calculatePagination(params as any);
+  const conditions = [`si.supplier_id = $1::uuid`];
+  const values: any[] = [user.relation_id];
+  let n = 2;
+
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    const term = String(Array.isArray(searchValue) ? searchValue[0] : searchValue).trim().replace(/[\\%_]/g, "\\$&");
+    conditions.push(`(si.invoice_number ILIKE $${n} OR si.description ILIKE $${n} OR sa.number ILIKE $${n} OR sa.title ILIKE $${n})`);
+    values.push(`%${term}%`);
+    n++;
+  }
+  if (params.status) {
+    const statuses = String(Array.isArray(params.status) ? params.status.join(",") : params.status).split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
+    if (statuses.some((s) => !["RECEIVED", "APPROVED", "PAID", "VOID"].includes(s))) {
+      throw new ApiError(httpStatus.BAD_REQUEST, "Status should be RECEIVED, APPROVED, PAID or VOID!");
+    }
+    conditions.push(`si.status = ANY($${n++}::"SupplierInvoiceStatus"[])`);
+    values.push(statuses);
+  }
+  for (const [param, op] of [["from", ">="], ["to", "<="]] as const) {
+    if (params[param]) {
+      const day = String(params[param]);
+      if (!isValidDay(day)) throw new ApiError(httpStatus.BAD_REQUEST, `${param} must be a date like 2026-11-30!`);
+      conditions.push(`si.invoice_date ${op} $${n++}::date`);
+      values.push(day);
+    }
+  }
+  if (params.from && params.to && String(params.to) < String(params.from)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, "The end of the period cannot be before its start!");
+  }
+
+  const where = conditions.join(" AND ");
+  const from = `FROM supplier_invoices si JOIN subcontract_assignments sa ON sa.id = si.subcontract_assignment_id WHERE ${where}`;
   const [rows, count] = await Promise.all([
-    query(
-      `SELECT ${invoiceColumns} FROM supplier_invoices si JOIN subcontract_assignments sa ON sa.id = si.subcontract_assignment_id
-       WHERE si.supplier_id = $1::uuid ORDER BY si.invoice_date DESC, si.id DESC LIMIT $2 OFFSET $3`,
-      [user.relation_id, limit, skip],
-    ),
-    query(`SELECT COUNT(*)::int AS total FROM supplier_invoices WHERE supplier_id = $1::uuid AND subcontract_assignment_id IS NOT NULL`, [user.relation_id]),
+    query(`SELECT ${invoiceColumns} ${from} ORDER BY si.invoice_date DESC, si.id DESC LIMIT $${n} OFFSET $${n + 1}`, [...values, limit, skip]),
+    query(`SELECT COUNT(*)::int AS total ${from}`, values),
   ]);
   return paged(rows.rows, count.rows[0].total, page, limit);
 };
@@ -392,7 +423,7 @@ const getInvoiceFile = async (userId: string, id: string) => {
 const getHome = async (userId: string) => {
   const user = await loadUser(userId);
   const rel = user.relation_id;
-  const [counts, awaiting, active, toInvoice, messages] = await Promise.all([
+  const [counts, awaiting, active, toInvoice, messages, notifications] = await Promise.all([
     query(
       `
         SELECT COUNT(*) FILTER (WHERE status = 'SENT')::int AS awaiting_answer,
@@ -412,6 +443,7 @@ const getHome = async (userId: string) => {
       [rel],
     ),
     ChatService.getUnreadSummary(user.id),
+    unreadCountOf(user.id),
   ]);
   return {
     counts: counts.rows[0],
@@ -419,6 +451,7 @@ const getHome = async (userId: string) => {
     in_progress: await withChatUnread(user, active.rows),
     ready_to_invoice: await withChatUnread(user, toInvoice.rows),
     unread_messages: messages.unread,
+    unread_notifications: notifications,
   };
 };
 

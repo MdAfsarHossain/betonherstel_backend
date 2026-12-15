@@ -17,7 +17,7 @@ import normalizePostcode from "../../utils/normalizePostcode";
 import { assignableRoles } from "../planning/planning.interface";
 import { ProjectService } from "../project/project.service";
 import { RelationService } from "../relation/relation.service";
-import { notify } from "../messages/notification.shared";
+import { notify, notifyPortal } from "../messages/notification.shared";
 import { SettingsService } from "../settings/settings.service";
 import {
   IActor,
@@ -392,7 +392,7 @@ const getMyWorkOrderById = async (userId: string, id: string) => {
              ) AS customer,
              CASE WHEN a.id IS NULL THEN NULL ELSE json_build_object('id', a.id, 'starts_at', a.starts_at, 'ends_at', a.ends_at, 'all_day', a.all_day) END AS appointment,
              COALESCE((
-               SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name)
+               SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'avatar', u.avatar) ORDER BY u.name)
                FROM work_order_assignees wa JOIN users u ON u.id = wa.user_id
                WHERE wa.work_order_id = w.id AND wa.user_id <> $1::uuid
              ), '[]'::json) AS colleagues
@@ -641,6 +641,34 @@ const getMyWorkOrders = async (userId: string, params: Record<string, any>) => {
     conditions.push(
       `w.status IN ('OPEN', 'IN_PROGRESS', 'CHECKED', 'COMPLETED')`,
     );
+  }
+  const searchValue = params.searchTerm ?? params.search;
+  if (searchValue) {
+    const term = String(
+      Array.isArray(searchValue) ? searchValue[0] : searchValue,
+    )
+      .trim()
+      .replace(/[\\%_]/g, "\\$&");
+    conditions.push(
+      `(w.number ILIKE $${n} OR w.title ILIKE $${n} OR p.title ILIKE $${n} OR p.number ILIKE $${n} OR r.name ILIKE $${n} OR w.city ILIKE $${n} OR w.street ILIKE $${n})`,
+    );
+    values.push(`%${term}%`);
+    n++;
+  }
+  if (params.status) {
+    const statuses = asList(params.status).map((s) => s.toUpperCase());
+    if (
+      statuses.some(
+        (s) => !(workOrderStatuses as readonly string[]).includes(s),
+      )
+    ) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Status should be OPEN, IN_PROGRESS, COMPLETED or CHECKED!",
+      );
+    }
+    conditions.push(`w.status = ANY($${n++}::"WorkOrderStatus"[])`);
+    values.push(statuses);
   }
   for (const [param, operator] of [
     ["from", ">="],
@@ -2435,12 +2463,14 @@ const sendToCustomer = async (
     sentBy: actorId,
   });
 
+  let customerRelationId: string | null = null;
   await transaction(async (client) => {
     await client.query(
       `UPDATE work_orders SET sent_to_customer_at = CURRENT_TIMESTAMP, sent_to = $2 WHERE id = $1::uuid`,
       [id, to],
     );
     const project = await projectContext(client, w.project_id);
+    customerRelationId = project.relation_id;
     await logWorkOrderEvent(
       client,
       { id },
@@ -2449,6 +2479,14 @@ const sendToCustomer = async (
       `Work order ${w.number} sent to ${to}`,
       actorId,
     );
+  });
+
+  await notifyPortal(customerRelationId, "CUSTOMER", {
+    type: "WORK_ORDER_SENT",
+    title: `Work order ${w.number} is ready`,
+    body: w.project_title,
+    entity: { type: "work_order", id },
+    actorId,
   });
 
   return getWorkOrderById(id);

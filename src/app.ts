@@ -11,7 +11,10 @@ import compression from "compression";
 import { rateLimit } from "express-rate-limit";
 import { WebhookRoute } from "./app/modules/webhooks/webhook.route";
 import { PublicInquiryRoute } from "./app/modules/publicinquiry/publicinquiry.route";
-import { HealthcheckRoute } from "./app/modules/healthcheck/healthcheck.route";
+import {
+  HealthcheckRoute,
+  LivenessRoute,
+} from "./app/modules/healthcheck/healthcheck.route";
 
 const app: Application = express();
 
@@ -198,6 +201,9 @@ app.get("/", (req: Request, res: Response) => {
 
 // Is the Supabase project awake and reachable? (public, rate limited)
 app.use("/db-healthcheck", HealthcheckRoute);
+
+// Is the server itself up? (public, no database call, before the request logger)
+app.use("/health", LivenessRoute);
 
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 app.use("/api/v1", apiLimiter);

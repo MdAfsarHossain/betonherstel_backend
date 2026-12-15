@@ -13,4 +13,18 @@ const checkDatabase = catchAsync(async (req, res) => {
   });
 });
 
-export const HealthcheckController = { checkDatabase };
+// Liveness: the Node process is up and answering. No database call, so it is cheap to ping.
+const checkServer = catchAsync(async (req, res) => {
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Server is running",
+    data: {
+      status: "ok",
+      uptime_seconds: Math.round(process.uptime()),
+      checked_at: new Date().toISOString(),
+    },
+  });
+});
+
+export const HealthcheckController = { checkDatabase, checkServer };

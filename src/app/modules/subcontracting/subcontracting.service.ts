@@ -8,13 +8,13 @@ import config from "../../../config";
 import assertUuid from "../../utils/assertUuid";
 import { logAudit } from "../../utils/audit";
 import { addDays, isValidDay } from "../../utils/dates";
-import { query, transaction } from "../../utils/db";
+import { afterCommit, query, transaction } from "../../utils/db";
 import { sendTemplatedEmail } from "../../utils/email/emailService";
 import { formatDate, formatMoney } from "../../utils/formatters";
 import { TLanguage, toLanguage } from "../../utils/i18n";
 import { fromCents, toCents } from "../../utils/money";
 import normalizePostcode from "../../utils/normalizePostcode";
-import { notify } from "../messages/notification.shared";
+import { notify, notifyPortal } from "../messages/notification.shared";
 import { loadSupplier } from "../purchasing/purchasing.shared";
 import { SupplierInvoiceService } from "../purchasing/supplierinvoice.service";
 import { ProjectService } from "../project/project.service";
@@ -628,6 +628,15 @@ const updateAssignment = async (
         `Assignment ${a.number} rescheduled to ${start ?? "?"} - ${end ?? "?"}`,
         actorId,
       );
+      afterCommit(() =>
+        notifyPortal(a.subcontractor_id, "SUBCONTRACTOR", {
+          type: "ASSIGNMENT_CHANGED",
+          title: `Assignment ${a.number} rescheduled`,
+          body: `New period: ${start ?? "?"} - ${end ?? "?"}`,
+          entity: { type: "subcontract_assignment", id },
+          actorId,
+        }),
+      );
     }
     await logAudit(
       {
@@ -820,6 +829,14 @@ const sendAssignment = async (
   );
 
   const view = await readAssignment(id);
+  // The assignment is in the subcontractor's portal now, whether or not the email goes through
+  await notifyPortal(view.subcontractor.id, "SUBCONTRACTOR", {
+    type: "ASSIGNMENT_RECEIVED",
+    title: `New work assignment ${view.number}`,
+    body: `${view.title} (${view.project.number} ${view.project.title})`,
+    entity: { type: "subcontract_assignment", id },
+    actorId,
+  });
   const language: TLanguage = toLanguage(view.language);
   const pdf = (
     await query(
@@ -1089,6 +1106,15 @@ const reopenAssignment = async (
       actorId,
       { description: clean(reason) },
     );
+    afterCommit(() =>
+      notifyPortal(a.subcontractor_id, "SUBCONTRACTOR", {
+        type: "ASSIGNMENT_CHANGED",
+        title: `Assignment ${a.number} reopened`,
+        body: clean(reason) ?? null,
+        entity: { type: "subcontract_assignment", id },
+        actorId,
+      }),
+    );
     await logAudit(
       {
         actor_id: actorId,
@@ -1146,6 +1172,15 @@ const cancelAssignment = async (
       `Assignment ${a.number} cancelled`,
       actorId,
       { description: reason.trim() },
+    );
+    afterCommit(() =>
+      notifyPortal(a.subcontractor_id, "SUBCONTRACTOR", {
+        type: "ASSIGNMENT_CHANGED",
+        title: `Assignment ${a.number} cancelled`,
+        body: reason.trim(),
+        entity: { type: "subcontract_assignment", id },
+        actorId,
+      }),
     );
     await logAudit(
       {

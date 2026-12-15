@@ -1543,7 +1543,29 @@ const getOverview = async () => {
     `,
   );
 
+  // Money received, from the payment rows (reversed ones left out), by Amsterdam calendar day.
+  const paid = await query(
+    `
+      WITH p AS (
+        SELECT invoice_id, ROUND(amount * 100) AS cents,
+               (paid_at AT TIME ZONE 'Europe/Amsterdam')::date AS day
+        FROM invoice_payments WHERE reversed_at IS NULL
+      )
+      SELECT
+        COALESCE(SUM(cents) FILTER (WHERE date_trunc('month', day) = date_trunc('month', ${todaySql})), 0)::float8 AS month_cents,
+        COUNT(DISTINCT invoice_id) FILTER (WHERE date_trunc('month', day) = date_trunc('month', ${todaySql}))::int AS month_invoices,
+        COALESCE(SUM(cents) FILTER (WHERE date_trunc('year', day) = date_trunc('year', ${todaySql})), 0)::float8 AS year_cents,
+        COUNT(DISTINCT invoice_id) FILTER (WHERE date_trunc('year', day) = date_trunc('year', ${todaySql}))::int AS year_invoices
+      FROM p
+    `,
+  );
+  const pd = paid.rows[0];
+
   return {
+    paid: {
+      this_month: { invoices: pd.month_invoices, amount: amount(pd.month_cents) },
+      this_year: { invoices: pd.year_invoices, amount: amount(pd.year_cents) },
+    },
     open: { invoices: r.open_count, amount: amount(r.open_cents) },
     not_yet_due: { invoices: r.current_count, amount: amount(r.current_cents) },
     overdue: { invoices: overdueCount, amount: amount(overdueCents) },

@@ -17,7 +17,7 @@ const getNotifications = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getSummary = catchAsync(async (req: Request, res: Response) => {
-  const result = await NotificationService.getSummary(req.user.id);
+  const result = await NotificationService.getSummary(req.user.id, req.user.role);
   sendResponse(res, { statusCode: httpStatus.OK, success: true, message: "Notification summary fetched successfully", data: result });
 });
 

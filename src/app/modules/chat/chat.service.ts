@@ -274,7 +274,7 @@ const afterSend = async (
       audience.map((a) => a.id),
     );
 
-    // 2. Employees: one in-app notification per channel until they read it (not one per message)
+    // 2. One in-app notification per channel until it is read (not one per message)
     const staffIds = audience
       .filter((a) => a.source === "staff")
       .map((a) => a.id);
@@ -293,6 +293,10 @@ const afterSend = async (
       audience.forEach((a) => recipients.add(a.id));
     } else if (manager) recipients.add(manager);
     else if (!isStaff(actor.role)) staffIds.forEach((id) => recipients.add(id));
+    // Customers and subcontractors in the channel see it in their notifications too
+    audience
+      .filter((a) => a.source === "customer" || a.source === "subcontractor")
+      .forEach((a) => recipients.add(a.id));
     recipients.delete(actor.id);
     if (recipients.size > 0) {
       const already = await query(
@@ -419,13 +423,13 @@ const sendMessage = async (
 
   if (fileList.length > 0) {
     try {
-      // Same checks as every project file (real type from the bytes, 10 MB). Never "shared": only this channel sees it.
+      // Same checks as every project file (real type from the bytes, 10 MB; a video up to 50 MB). Never "shared": only this channel sees it.
       await ProjectService.addFiles(
         channel.project_id as string,
         fileList,
         { folder: "GENERAL" },
         user.id,
-        { chatMessageId: messageId },
+        { chatMessageId: messageId, allowVideo: true },
       );
     } catch (error) {
       // No message is left behind without the files it was sent with

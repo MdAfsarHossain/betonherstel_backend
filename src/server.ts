@@ -40,7 +40,7 @@ async function main() {
     console.log(`🚀 Server running on http://localhost:${port}`);
     console.log(`📝 API Documentation: http://localhost:${port}/api/v1`);
   });
-  // seedSuperAdmin();
+  seedSuperAdmin();
 
   // Live updates (a native WebSocket at /ws on the same port): notifications and the project chat
   attachRealtime(server, isAllowedOrigin);

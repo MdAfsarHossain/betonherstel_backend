@@ -13,11 +13,15 @@ const checkSupabase = async () => {
     );
   }
 
+  // Legacy keys are JWTs and may also go in Authorization. The newer sb_publishable_ / sb_secret_
+  // keys are not JWTs: Supabase answers 401 when they are sent as a Bearer token, so only `apikey` is used.
+  const bearer = auth_token || (api_key.startsWith("eyJ") ? api_key : null);
+
   const started = Date.now();
   const response = await fetch(`${url}/rest/v1/healthcheck?select=id&limit=1`, {
     headers: {
       apikey: api_key,
-      Authorization: `Bearer ${auth_token || api_key}`,
+      ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
     },
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);

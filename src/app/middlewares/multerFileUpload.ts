@@ -34,6 +34,13 @@ const uploadLarge = multer({
   limits: { fileSize: 50 * 1024 * 1024, files: 3 },
 });
 
+// Project chat: images and PDFs stay at 10 MB (checked later), a video may be up to 50 MB
+const uploadChat = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024, files: 5 },
+});
+const chatFiles = uploadChat.array("files", 5);
+
 const testFiles = uploadTest.array("files", 5);
 const testFile = uploadTest.single("file");
 
@@ -76,6 +83,7 @@ export const fileUploader = {
   sendMsg,
   image,
   files,
+  chatFiles,
   avatar,
   inventoryImage,
   logo,

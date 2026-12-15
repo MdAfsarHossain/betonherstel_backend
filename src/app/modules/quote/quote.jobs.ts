@@ -87,7 +87,9 @@ const sendFollowUpReminders = async () => {
       title: quote.title,
       relation_name: quote.relation_name,
       created_by: quote.created_by,
-      days: Math.floor((Date.now() - new Date(quote.sent_at).getTime()) / 86_400_000),
+      days: Math.floor(
+        (Date.now() - new Date(quote.sent_at).getTime()) / 86_400_000,
+      ),
     });
 
     // The person who made it, if still active in the office; otherwise the whole office
@@ -120,8 +122,10 @@ const sendFollowUpReminders = async () => {
             total: formatMoney(quote.total_incl_vat, language),
             sent_date: formatDate(quote.sent_at, language),
             // How long it has actually been waiting, not the configured threshold
-            days: Math.floor((Date.now() - new Date(quote.sent_at).getTime()) / 86_400_000),
-            link: `${config.frontend_url}/quotes/${quote.id}`,
+            days: Math.floor(
+              (Date.now() - new Date(quote.sent_at).getTime()) / 86_400_000,
+            ),
+            link: `${config.frontend_url}/quotations/${quote.id}`,
           },
           related: { type: "quote", id: quote.id },
         });

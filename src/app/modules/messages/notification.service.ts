@@ -6,6 +6,7 @@ import { query } from "../../utils/db";
 import { assertRecordType, recordLabelSql } from "../../utils/records";
 import { conversationUnread } from "../chat/chat.conversations.list";
 import { defaultPreference, notificationColumns, notificationTypes, pushUnreadCount } from "./notification.shared";
+import { employeeNotificationTypes } from "./notification.types";
 
 // Notifications (SRS 4.16, FR-MSG-05): the in-app list of what happened that concerns you, and
 // the choice per kind of notification: in the app, by email, both or neither. Everyone only
@@ -46,7 +47,12 @@ const getNotifications = async (params: Record<string, any>, userId: string) => 
 };
 
 // The red dots: unread notifications and unread staff chat messages (one-to-one and group chats)
-const getSummary = async (userId: string) => {
+const getSummary = async (userId: string, role?: string) => {
+  // Customers and subcontractors have no staff chats: only the notification dot
+  if (role === "CUSTOMER" || role === "SUBCONTRACTOR") {
+    const own = await query(`SELECT COUNT(*)::int AS n FROM notifications WHERE user_id = $1::uuid AND read_at IS NULL`, [userId]);
+    return { unread_notifications: own.rows[0].n };
+  }
   const [notifications, conversations] = await Promise.all([
     query(`SELECT COUNT(*)::int AS n FROM notifications WHERE user_id = $1::uuid AND read_at IS NULL`, [userId]),
     conversationUnread(userId),
@@ -119,7 +125,7 @@ const clearRead = async (userId: string) => {
 const getPreferences = async (userId: string) => {
   const saved = await query(`SELECT type, in_app, email FROM notification_preferences WHERE user_id = $1::uuid`, [userId]);
   const byType = new Map<string, { in_app: boolean; email: boolean }>(saved.rows.map((r: any) => [r.type, r]));
-  return notificationTypes.map((type) => ({
+  return employeeNotificationTypes.map((type) => ({
     type,
     in_app: byType.get(type)?.in_app ?? defaultPreference.in_app,
     email: byType.get(type)?.email ?? defaultPreference.email,

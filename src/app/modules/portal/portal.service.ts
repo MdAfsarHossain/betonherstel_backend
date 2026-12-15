@@ -3,6 +3,7 @@ import ApiError from "../../errors/ApiError";
 import { paginationHelper } from "../../helpers/paginationHelper";
 import assertUuid from "../../utils/assertUuid";
 import { addDays, amsterdamToday, isValidDay } from "../../utils/dates";
+import { unreadCountOf } from "../../lib/realtime";
 import { query } from "../../utils/db";
 import { chatUnreadByProject } from "../chat/chat.shared";
 import { ChatService } from "../chat/chat.service";
@@ -375,7 +376,9 @@ const getProjectById = async (userId: string, id: string) => {
 
   const [head, appointments, files, workOrders, invoices] = await Promise.all([
     query(
-      `SELECT ${projectColumns} FROM projects p ${projectJoins} WHERE p.id = $1::uuid`,
+      `SELECT ${projectColumns},
+              p.budget_excl_vat::float8 AS price_excl_vat, p.budget_vat::float8 AS price_vat, p.budget_incl_vat::float8 AS price_incl_vat
+       FROM projects p ${projectJoins} WHERE p.id = $1::uuid`,
       [id],
     ),
     query(`${projectAppointments("project")} ORDER BY a.starts_at ASC`, [id]),
@@ -403,8 +406,17 @@ const getProjectById = async (userId: string, id: string) => {
       [id],
     ),
   ]);
+  const { price_excl_vat, price_vat, price_incl_vat, ...project } = (
+    await withChatUnread(user, head.rows)
+  )[0];
   return {
-    ...shapeProject((await withChatUnread(user, head.rows))[0]),
+    ...shapeProject(project),
+    // The price of the project as quoted (no costs, margin or additional work)
+    price: {
+      excl_vat: price_excl_vat,
+      vat: price_vat,
+      incl_vat: price_incl_vat,
+    },
     appointments: appointments.rows.map(shapeAppointment),
     files: files.rows,
     work_orders: workOrders.rows,
@@ -794,7 +806,7 @@ const addInquiryPhotos = async (userId: string, id: string, files: any[]) => {
 const getHome = async (userId: string) => {
   const user = await loadPortalUser(userId);
   const rel = user.relation_id;
-  const [quotes, projects, appointments, invoices, unread] = await Promise.all([
+  const [quotes, projects, appointments, invoices, unread, notifications] = await Promise.all([
     query(
       `SELECT ${quoteListColumns} FROM quotes q WHERE ${quoteScope} AND q.status = 'SENT' AND q.valid_until >= ${todaySql} ORDER BY q.valid_until ASC LIMIT 5`,
       [rel],
@@ -812,6 +824,7 @@ const getHome = async (userId: string) => {
       [rel],
     ),
     ChatService.getUnreadSummary(user.id),
+    unreadCountOf(user.id),
   ]);
   return {
     open_quotations: quotes.rows,
@@ -821,6 +834,7 @@ const getHome = async (userId: string) => {
     upcoming_appointments: appointments.rows.map(shapeAppointment),
     open_invoices: invoices.rows,
     unread_messages: unread.unread,
+    unread_notifications: notifications,
   };
 };
 
